@@ -37,6 +37,9 @@ pub struct TabInfo {
     /// Icono de la web (PNG pequeño en "data:"), solo en memoria. Vacío si no tiene o es del
     /// modo Sombra (esas pestañas llevan la máscara).
     pub favicon: String,
+    /// La web no se pudo abrir: motivo ("dns", "connect", "timeout", "offline", "tor"...) y
+    /// Sombra muestra su propia página de error en lugar de la del motor. Vacío si no hay error.
+    pub error: String,
 }
 
 #[derive(Default)]
@@ -298,6 +301,9 @@ pub struct Shared {
     pub session_dirty: AtomicBool,
     /// Permisos de las webs (cámara, micrófono, ubicación, notificaciones) en modo normal.
     pub site_perms: Mutex<Vec<SitePerm>>,
+    /// Último motivo por el que no se pudo conectar con cada web (ver proxy), para explicarlo
+    /// en la página de error. Solo en memoria y solo unos segundos.
+    net_fail: Mutex<HashMap<String, (&'static str, std::time::Instant)>>,
 }
 
 pub fn now() -> u64 {
@@ -341,6 +347,7 @@ impl Shared {
             history_io: Mutex::new(()),
             session_dirty: AtomicBool::new(false),
             site_perms: Mutex::new(site_perms),
+            net_fail: Mutex::new(HashMap::new()),
         });
         if migrated {
             sh.save_settings();
@@ -639,6 +646,23 @@ impl Shared {
         res.ok().and_then(|r| r.ok())
     }
 
+    // ---------- Fallos de conexión (página de error) ----------
+
+    pub fn note_net_fail(&self, host: &str, why: &'static str) {
+        let mut m = self.net_fail.lock();
+        if m.len() > 200 {
+            m.retain(|_, (_, t)| t.elapsed() < Duration::from_secs(60));
+        }
+        m.insert(host.trim_end_matches('.').to_ascii_lowercase(), (why, std::time::Instant::now()));
+    }
+
+    /// Por qué falló hace un momento la conexión con `host` (si lo sabe el proxy). Se consume:
+    /// un fallo viejo (de una imagen, de otra visita) no explica el siguiente.
+    pub fn net_fail_reason(&self, host: &str) -> Option<&'static str> {
+        let mut m = self.net_fail.lock();
+        m.remove(&host.trim_end_matches('.').to_ascii_lowercase()).filter(|(_, t)| t.elapsed() < Duration::from_secs(20)).map(|(w, _)| w)
+    }
+
     // ---------- Permisos de las webs ----------
 
     pub fn site_perm(&self, origin: &str, perm: &str) -> Option<bool> {
@@ -838,7 +862,7 @@ mod tests {
 
     #[test]
     fn sesion_solo_normales() {
-        let tab = |id, url: &str, private| super::TabInfo { id, url: url.into(), title: format!("t{id}"), loading: false, has_view: true, https_warn: false, private, favicon: String::new() };
+        let tab = |id, url: &str, private| super::TabInfo { id, url: url.into(), title: format!("t{id}"), loading: false, has_view: true, https_warn: false, private, favicon: String::new(), error: String::new() };
         let list = vec![tab(1, "https://a.es/", false), tab(2, "https://secreto.onion/", true), tab(3, "", false), tab(4, "http://b.es/x", false)];
         let s = super::session_of(&list, Some(4));
         assert_eq!(s.tabs.iter().map(|t| t.url.as_str()).collect::<Vec<_>>(), ["https://a.es/", "http://b.es/x"]);

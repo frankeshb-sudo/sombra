@@ -90,6 +90,7 @@ async fn handle(mut s: TcpStream, sh: Arc<Shared>, private: bool) -> anyhow::Res
     let afirma_ok = !private && is_loopback(&host) && sh.afirma_port(port) && !own_port(port);
     let local_ok = afirma_ok || !private && is_local(&host) && sh.is_top_level_host(&host);
     if is_local(&host) && !local_ok {
+        sh.note_net_fail(&host, "local");
         sh.stats.leaks_blocked.fetch_add(1, Ordering::Relaxed);
         sh.sec("localBlocked", serde_json::json!({ "host": format!("{host}:{port}") }), format!("Bloqueado acceso a red local: {host}:{port}"));
         reply(&mut s, REP_NOT_ALLOWED).await?;
@@ -115,6 +116,7 @@ async fn handle(mut s: TcpStream, sh: Arc<Shared>, private: bool) -> anyhow::Res
     // aceptado abrir así. Los .onion ya van cifrados de punta a punta dentro de Tor.
     // Excepción: los certificados que el navegador descarga solo (ver `cert_download`).
     if port == 80 && !host.ends_with(".onion") && !is_local(&host) && !cert_download(&host) && sh.settings.lock().https_only && !sh.http_allowed(&host) {
+        sh.note_net_fail(&host, "http");
         sh.stats.page_blocked.fetch_add(1, Ordering::Relaxed);
         reply(&mut s, REP_NOT_ALLOWED).await?;
         return Ok(());
@@ -138,6 +140,7 @@ async fn handle(mut s: TcpStream, sh: Arc<Shared>, private: bool) -> anyhow::Res
     let (mut tor_stream, cut) = match result {
         Ok(t) => t,
         Err(_) => {
+            sh.note_net_fail(&host, if sh.tor.is_ready() { "tor" } else { "torwait" });
             reply(&mut s, REP_FAIL).await?;
             return Ok(());
         }
@@ -210,9 +213,13 @@ async fn direct(mut s: TcpStream, sh: &Shared, host: &str, port: u16, local_ok: 
         reply(&mut s, REP_NOT_ALLOWED).await?;
         return Ok(());
     }
-    let Some(mut out) = connect_direct(host, port, local_ok).await else {
-        reply(&mut s, REP_FAIL).await?;
-        return Ok(());
+    let mut out = match connect_direct_why(host, port, local_ok).await {
+        Ok(o) => o,
+        Err(why) => {
+            sh.note_net_fail(host, why);
+            reply(&mut s, REP_FAIL).await?;
+            return Ok(());
+        }
     };
     out.set_nodelay(true).ok();
     reply(&mut s, REP_OK).await?;
@@ -224,8 +231,15 @@ async fn direct(mut s: TcpStream, sh: &Shared, host: &str, port: u16, local_ok: 
 /// Conexión directa a una web: primero IPv4 (muchas redes no tienen IPv6 y esa ruta se queda
 /// colgada) y cada dirección con su tiempo máximo. Nunca a la red local salvo `local_ok`.
 pub async fn connect_direct(host: &str, port: u16, local_ok: bool) -> Option<TcpStream> {
-    use std::time::Duration;
+    connect_direct_why(host, port, local_ok).await.ok()
+}
+
+/// Como connect_direct, pero si falla dice por qué (para la página de error):
+/// "dns" (el nombre no existe), "securedns" (el DNS seguro no responde), "rebind" (el nombre
+/// apunta a tu red local) o "connect" (la web no contesta).
+pub async fn connect_direct_why(host: &str, port: u16, local_ok: bool) -> Result<TcpStream, &'static str> {
     use std::net::SocketAddr;
+    use std::time::Duration;
     let bare = host.trim_matches(|c| c == '[' || c == ']');
     let all: Vec<SocketAddr> = if let Ok(ip) = bare.parse::<IpAddr>() {
         vec![SocketAddr::new(ip, port)]
@@ -234,22 +248,28 @@ pub async fn connect_direct(host: &str, port: u16, local_ok: bool) -> Option<Tcp
         // nombres de tu red (router, impresora...) siguen usando el DNS del sistema.
         match tokio::time::timeout(Duration::from_secs(10), crate::doh::resolve(host)).await {
             Ok(Some(ips)) => ips.into_iter().map(|ip| SocketAddr::new(ip, port)).collect(),
-            _ => return None,
+            _ => return Err("securedns"),
         }
     } else {
         match tokio::time::timeout(Duration::from_secs(10), tokio::net::lookup_host((host, port))).await {
             Ok(Ok(a)) => a.collect(),
-            _ => return None,
+            _ => return Err("dns"),
         }
     };
+    if all.is_empty() {
+        return Err("dns");
+    }
     let mut addrs: Vec<SocketAddr> = all.into_iter().filter(|a| local_ok || !is_local(&a.ip().to_string())).collect();
+    if addrs.is_empty() {
+        return Err("rebind");
+    }
     addrs.sort_by_key(|a| a.is_ipv6());
     for a in addrs.iter().take(4) {
         if let Ok(Ok(st)) = tokio::time::timeout(Duration::from_secs(6), TcpStream::connect(a)).await {
-            return Some(st);
+            return Ok(st);
         }
     }
-    None
+    Err("connect")
 }
 
 #[cfg(test)]

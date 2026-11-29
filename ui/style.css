@@ -140,6 +140,10 @@ html.frameless main { padding: 0 4px 4px; background: var(--bar2); }
 #content { flex: 1; position: relative; min-width: 0; }
 #newtab { position: absolute; inset: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; padding: 8vh 16px 24px; }
 .hero { text-align: center; width: min(560px, 100%); }
+#neterror { position: absolute; inset: 0; overflow: auto; display: flex; justify-content: center; align-items: flex-start; padding: 10vh 16px 24px; }
+.hw-box.ne-box { border-color: var(--line); }
+.ne-box .hw-icon { stroke: var(--muted); }
+#ne-url { word-break: break-all; }
 #httpswarn { position: absolute; inset: 0; overflow: auto; display: flex; justify-content: center; align-items: flex-start; padding: 10vh 16px 24px; }
 .hw-box { width: min(560px, 100%); background: var(--bar2); border: 1px solid var(--warn); border-radius: 14px; padding: 24px; text-align: center; }
 .hw-box h2 { font-weight: 500; font-size: 20px; margin: 8px 0; }

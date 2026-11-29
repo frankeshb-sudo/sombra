@@ -947,7 +947,7 @@ fn main() {
 
             #[cfg(debug_assertions)]
             if ["SOMBRA_SELFTEST", "SOMBRA_AUDIT"].iter().any(|v| std::env::var(v).is_ok())
-                || std::env::var("SOMBRA_SECTEST").is_ok_and(|v| !["modos", "afirma", "reabrir", "descargas", "cookies", "sesion", "iconos", "menu", "medir", "permisos"].contains(&v.as_str()))
+                || std::env::var("SOMBRA_SECTEST").is_ok_and(|v| !["modos", "afirma", "reabrir", "descargas", "cookies", "sesion", "iconos", "menu", "medir", "permisos", "errores"].contains(&v.as_str()))
             {
                 sh.settings.lock().default_private = true;
             }
@@ -1163,6 +1163,45 @@ fn main() {
                     log::warn!("SECTEST permisos 5 modo Sombra: sin preguntar={} web: {}", sh2.pending_approvals().is_empty(), leer(app2.clone(), p).await);
                     sh2.remove_site_perm("https://www.wikipedia.org", None);
                     log::warn!("SECTEST permisos fin");
+                });
+            }
+
+            // Solo en pruebas (SOMBRA_SECTEST=errores): página de error propia según el motivo.
+            #[cfg(debug_assertions)]
+            if std::env::var("SOMBRA_SECTEST").as_deref() == Ok("errores") {
+                let (app2, sh2) = (handle.clone(), sh.clone());
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+                    let ver = |sh: &Arc<Shared>, id: u32| {
+                        sh.tabs.lock().list.iter().find(|t| t.id == id).map(|t| format!("error={:?} cargando={} vista={} url={}", t.error, t.loading, t.has_view, t.url)).unwrap_or_default()
+                    };
+                    let espera = |sh: Arc<Shared>, id: u32, s: u64| async move {
+                        for _ in 0..s * 2 {
+                            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                            if sh.tabs.lock().list.iter().any(|t| t.id == id && (!t.error.is_empty() || !t.loading)) {
+                                break;
+                            }
+                        }
+                    };
+                    let a = tabs::new_tab_mode(&app2, &sh2, Some("https://no-existe-sombra-1234.example/".into()), false).await.unwrap_or(0);
+                    espera(sh2.clone(), a, 30).await;
+                    log::warn!("SECTEST errores 1 no existe: {}", ver(&sh2, a));
+                    let _ = tabs::navigate(&app2, &sh2, a, "https://www.wikipedia.org/").await;
+                    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                    tabs::wait_loaded(&sh2, a, 60).await;
+                    log::warn!("SECTEST errores 2 web buena en la misma pestaña: {} historial tiene la mala={}", ver(&sh2, a), sh2.history.lock().iter().any(|h| h.url.contains("no-existe-sombra")));
+                    let _ = tabs::navigate(&app2, &sh2, a, "https://203.0.113.1/").await;
+                    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                    espera(sh2.clone(), a, 40).await;
+                    log::warn!("SECTEST errores 3 no contesta: {}", ver(&sh2, a));
+                    sh2.tor.ensure_started();
+                    while !sh2.tor.is_ready() {
+                        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                    }
+                    let p = tabs::new_tab_mode(&app2, &sh2, Some("https://no-existe-sombra-1234.example/".into()), true).await.unwrap_or(0);
+                    espera(sh2.clone(), p, 60).await;
+                    log::warn!("SECTEST errores 4 modo Sombra: {}", ver(&sh2, p));
+                    log::warn!("SECTEST errores fin");
                 });
             }
 
@@ -1401,7 +1440,7 @@ fn main() {
 
             // Solo en pruebas (SOMBRA_SECTEST=1): niveles de seguridad y anuncios de YouTube.
             #[cfg(debug_assertions)]
-            if std::env::var("SOMBRA_SECTEST").is_ok_and(|v| !["modos", "afirma", "reabrir", "descargas", "cookies", "sesion", "iconos", "menu", "medir", "permisos"].contains(&v.as_str())) {
+            if std::env::var("SOMBRA_SECTEST").is_ok_and(|v| !["modos", "afirma", "reabrir", "descargas", "cookies", "sesion", "iconos", "menu", "medir", "permisos", "errores"].contains(&v.as_str())) {
                 let (app2, sh2) = (handle.clone(), sh.clone());
                 tauri::async_runtime::spawn(async move {
                     sh2.tor.ensure_started();

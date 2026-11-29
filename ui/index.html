@@ -61,6 +61,18 @@
       </div>
 
       <!-- Modo solo HTTPS: la web no tiene versión cifrada -->
+      <div id="neterror" class="hidden" role="alert">
+        <div class="hw-box ne-box">
+          <svg viewBox="0 0 24 24" class="hw-icon"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/><path d="M4 4l16 16"/></svg>
+          <h2 data-t="errTitle"></h2>
+          <p id="ne-text"></p>
+          <p id="ne-url" class="muted small"></p>
+          <div class="hw-btns">
+            <button id="ne-retry" class="btn primary" data-t="errRetry"></button>
+            <button id="ne-fix" class="btn hidden"></button>
+          </div>
+        </div>
+      </div>
       <div id="httpswarn" class="hidden" role="alert">
         <div class="hw-box">
           <svg viewBox="0 0 24 24" class="hw-icon"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg>

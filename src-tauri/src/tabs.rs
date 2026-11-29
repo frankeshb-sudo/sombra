@@ -817,6 +817,53 @@ fn windows_hooks(pw: tauri::webview::PlatformWebview, sh: Arc<Shared>, id: u32, 
                 &mut token,
             );
         }
+        // Web que no se puede abrir: página de error de Sombra. Los errores de certificado
+        // siguen con la página del motor (deja ver los detalles y decidir).
+        {
+            use webview2_com::Microsoft::Web::WebView2::Win32::*;
+            use webview2_com::NavigationCompletedEventHandler;
+            let sh2 = sh.clone();
+            let _ = core.add_NavigationCompleted(
+                &NavigationCompletedEventHandler::create(Box::new(move |webview, args| {
+                    let Some(a) = args else { return Ok(()) };
+                    let mut ok = BOOL::default();
+                    a.IsSuccess(&mut ok)?;
+                    if ok.as_bool() {
+                        return Ok(());
+                    }
+                    // Si el servidor ha contestado (un 404, una descarga...), no es esto.
+                    if let Ok(a2) = a.cast::<ICoreWebView2NavigationCompletedEventArgs2>() {
+                        let mut code = 0i32;
+                        if a2.HttpStatusCode(&mut code).is_ok() && code != 0 {
+                            return Ok(());
+                        }
+                    }
+                    let mut st = COREWEBVIEW2_WEB_ERROR_STATUS::default();
+                    a.WebErrorStatus(&mut st)?;
+                    let code = match st {
+                        COREWEBVIEW2_WEB_ERROR_STATUS_HOST_NAME_NOT_RESOLVED => "dns",
+                        COREWEBVIEW2_WEB_ERROR_STATUS_TIMEOUT => "timeout",
+                        COREWEBVIEW2_WEB_ERROR_STATUS_DISCONNECTED => "offline",
+                        COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED
+                        | COREWEBVIEW2_WEB_ERROR_STATUS_VALID_AUTHENTICATION_CREDENTIALS_REQUIRED
+                        | COREWEBVIEW2_WEB_ERROR_STATUS_VALID_PROXY_AUTHENTICATION_REQUIRED
+                        | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_COMMON_NAME_IS_INCORRECT
+                        | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_EXPIRED
+                        | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_IS_INVALID
+                        | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_REVOKED
+                        | COREWEBVIEW2_WEB_ERROR_STATUS_CLIENT_CERTIFICATE_CONTAINS_ERRORS => return Ok(()),
+                        _ => "connect",
+                    };
+                    let failed = webview.as_ref().and_then(|w| {
+                        let mut p = PWSTR::null();
+                        unsafe { w.Source(&mut p) }.ok().map(|_| webview2_com::take_pwstr(p))
+                    });
+                    set_load_error(&sh2, id, code, failed);
+                    Ok(())
+                })),
+                &mut token,
+            );
+        }
         // Permisos (cámara, micrófono, ubicación, notificaciones). Modo Sombra: todo denegado.
         // Modo normal: lo contestado antes para esa web, o se pregunta (y se recuerda). Lo
         // demás (portapapeles, sensores...) se deniega, como hasta ahora.
@@ -1147,7 +1194,7 @@ pub async fn new_tab_mode(app: &AppHandle, sh: &Arc<Shared>, url: Option<String>
         let mut t = sh.tabs.lock();
         let id = t.next;
         t.next += 1;
-        t.list.push(TabInfo { id, url: String::new(), title: "Nueva pestaña".into(), loading: false, has_view: false, https_warn: false, private, favicon: String::new() });
+        t.list.push(TabInfo { id, url: String::new(), title: "Nueva pestaña".into(), loading: false, has_view: false, https_warn: false, private, favicon: String::new(), error: String::new() });
         t.active = Some(id);
         id
     };
@@ -1157,6 +1204,23 @@ pub async fn new_tab_mode(app: &AppHandle, sh: &Arc<Shared>, url: Option<String>
     layout(app, sh);
     emit_tabs(sh);
     Ok(id)
+}
+
+/// La web de una pestaña no se pudo abrir: Sombra enseña su propia página de error (con el
+/// motivo real si lo sabe el proxy: el motor solo ve "no se pudo conectar").
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+fn set_load_error(sh: &Arc<Shared>, id: u32, engine_code: &'static str, failed_url: Option<String>) {
+    // La dirección que ha fallado (para el texto y para "Reintentar"), no la de antes.
+    let url = failed_url.filter(|u| u.starts_with("http://") || u.starts_with("https://")).unwrap_or_else(|| tab_url(sh, id));
+    let code = sh.net_fail_reason(&host_of(&url)).unwrap_or(engine_code);
+    update_tab(sh, id, |t| {
+        t.error = code.into();
+        t.loading = false;
+        t.url = url;
+    });
+    if let Some(app) = sh.app.get() {
+        layout(app, sh);
+    }
 }
 
 fn host_of(u: &str) -> String {
@@ -1259,7 +1323,7 @@ pub fn restore(sh: &Shared, s: crate::state::Session) -> Option<u32> {
             let id = t.next;
             t.next += 1;
             let title = if st.title.trim().is_empty() { st.url.clone() } else { st.title };
-            t.list.push(TabInfo { id, url: st.url, title, loading: false, has_view: false, https_warn: false, private: false, favicon: String::new() });
+            t.list.push(TabInfo { id, url: st.url, title, loading: false, has_view: false, https_warn: false, private: false, favicon: String::new(), error: String::new() });
             ids.push(id);
         }
         t.active = s.active.and_then(|i| ids.get(i).copied()).or(ids.last().copied());
@@ -1434,24 +1498,35 @@ fn create_view(app: &AppHandle, sh: &Arc<Shared>, id: u32, url: url::Url) -> any
                     if sh_load.tabs.lock().active == Some(id) {
                         sh_load.stats.page_blocked.store(0, Ordering::Relaxed);
                     }
+                    let had_error = sh_load.tabs.lock().list.iter().any(|t| t.id == id && !t.error.is_empty());
                     update_tab(&sh_load, id, |t| {
                         t.loading = true;
+                        t.error.clear();
                         // Otra web: su icono llegará después (el de la anterior ya no vale).
                         if host_of(&t.url) != host_of(url.as_str()) {
                             t.favicon.clear();
                         }
                         t.url = url;
                     });
+                    // Reintento tras un error: vuelve a verse la web.
+                    if had_error {
+                        layout(&app_load, &sh_load);
+                    }
                 }
                 PageLoadEvent::Finished => {
                     let mut title = String::new();
                     update_tab(&sh_load, id, |t| {
                         t.loading = false;
-                        t.url = url.clone();
+                        // Tras un error, la pestaña conserva la dirección que falló.
+                        if t.error.is_empty() {
+                            t.url = url.clone();
+                        }
                         title = t.title.clone();
                     });
-                    // Modo Sombra: nada se guarda, tampoco en el historial.
-                    if !private {
+                    // Modo Sombra: nada se guarda, tampoco en el historial. Ni las webs que no
+                    // se han podido abrir.
+                    let failed = sh_load.tabs.lock().list.iter().any(|t| t.id == id && !t.error.is_empty());
+                    if !private && !failed {
                         sh_load.add_history(&url, &title);
                     }
                     let sh2 = sh_load.clone();
@@ -1547,6 +1622,31 @@ fn linux_hooks(wv: webkit2gtk::WebView, sh: Arc<Shared>, app: AppHandle, id: u32
         }
     }
     linux_downloads(&wv, &sh, tab_private(&sh, id));
+    // Web que no se puede abrir: página de error de Sombra (en lugar de la del motor).
+    {
+        let sh2 = sh.clone();
+        wv.connect_load_failed(move |_, _, failing_uri, err| {
+            use webkit2gtk::{NetworkError, PolicyError};
+            // Cancelada (otra navegación, el usuario) o convertida en descarga: no es un error.
+            if err.matches(NetworkError::Cancelled) || err.kind::<PolicyError>().is_some() {
+                return false;
+            }
+            let msg = err.message().to_ascii_lowercase();
+            let code = if err.kind::<gtk::gio::TlsError>().is_some() || msg.contains("certificate") || msg.contains("tls") {
+                "cert"
+            } else if err.matches(gtk::gio::IOErrorEnum::TimedOut) || msg.contains("timed out") {
+                "timeout"
+            } else if msg.contains("resolve") {
+                "dns"
+            } else if err.matches(gtk::gio::IOErrorEnum::NetworkUnreachable) {
+                "offline"
+            } else {
+                "connect"
+            };
+            set_load_error(&sh2, id, code, Some(failing_uri.to_string()));
+            true
+        });
+    }
     // Permisos (cámara, micrófono, ubicación, notificaciones). Modo Sombra: todo denegado.
     // Modo normal: lo contestado antes para esa web, o se pregunta (y se recuerda). Lo demás
     // se deniega, como hasta ahora.
@@ -1812,10 +1912,13 @@ pub async fn cookie_domains(app: &AppHandle, id: u32) -> Vec<String> {
 
 /// Coloca la pestaña activa en la zona de contenido y oculta las demás (pestañas dormidas).
 pub fn layout(app: &AppHandle, sh: &Shared) {
-    let (rect, active, ids, fs, private) = {
+    let (rect, active, ids, fs, private, failed) = {
         let t = sh.tabs.lock();
-        let private = t.active.and_then(|a| t.list.iter().find(|x| x.id == a)).is_some_and(|x| x.private);
-        (t.rect, t.active, t.list.iter().map(|x| x.id).collect::<Vec<_>>(), t.fullscreen, private)
+        let cur = t.active.and_then(|a| t.list.iter().find(|x| x.id == a));
+        let private = cur.is_some_and(|x| x.private);
+        // Web que no se pudo abrir: se ve la página de error de Sombra (en la interfaz).
+        let failed = cur.is_some_and(|x| !x.error.is_empty());
+        (t.rect, t.active, t.list.iter().map(|x| x.id).collect::<Vec<_>>(), t.fullscreen, private, failed)
     };
     let (mut x, mut y, mut w, mut h) = rect;
     // Pantalla completa: la pestaña ocupa toda la ventana (que ya está a pantalla completa).
@@ -1838,7 +1941,7 @@ pub fn layout(app: &AppHandle, sh: &Shared) {
     }
     for id in ids {
         if let Some(wv) = app.get_webview(&label(id)) {
-            if Some(id) == active && w > 1.0 && h > 1.0 {
+            if Some(id) == active && w > 1.0 && h > 1.0 && !failed {
                 let _ = wv.set_position(LogicalPosition::new(x, y));
                 let _ = wv.set_size(LogicalSize::new(w, h));
                 let _ = wv.show();
@@ -1964,7 +2067,7 @@ pub fn go_home(app: &AppHandle, sh: &Shared, id: u32) -> Option<u32> {
         let mut t = sh.tabs.lock();
         new_id = t.next;
         let tab = t.list.iter_mut().find(|x| x.id == id)?;
-        *tab = TabInfo { id: new_id, url: String::new(), title: "Nueva pestaña".into(), loading: false, has_view: false, https_warn: false, private: tab.private, favicon: String::new() };
+        *tab = TabInfo { id: new_id, url: String::new(), title: "Nueva pestaña".into(), loading: false, has_view: false, https_warn: false, private: tab.private, favicon: String::new(), error: String::new() };
         t.next += 1;
         if t.active == Some(id) {
             t.active = Some(new_id);

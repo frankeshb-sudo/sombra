@@ -34,6 +34,7 @@
     { time: now - 10, kind: 'ia', code: '', params: null, message: 'Claude: read {}' },
   ];
   const vault = { exists: new URLSearchParams(location.search).get('vault') !== 'new', unlocked: false };
+  window.__mockState = state; // para cambiar datos de ejemplo desde la consola
   const handlers = {
     get_state: () => JSON.parse(JSON.stringify(state)),
     page_privacy: () => ({ fp: 4, kinds: { canvas: 3, webgl: 1 } }),

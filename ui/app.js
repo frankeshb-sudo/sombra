@@ -162,7 +162,19 @@ function renderTabs() {
   $('addr').placeholder = t(priv ? 'addrPhSombra' : 'addrPh');
   updateSearchUI();
   const warn = !!(a && !a.has_view && a.https_warn);
-  $('newtab').classList.toggle('hidden', !!(a && a.has_view) || warn);
+  // La web no se pudo abrir: página de error de Sombra, con el motivo y qué se puede hacer.
+  const err = a && a.error ? a.error : '';
+  $('neterror').classList.toggle('hidden', !err);
+  if (err) {
+    const host = hostOf(a.url);
+    $('ne-text').textContent = has('err_' + err) ? t('err_' + err, { host }) : t('err_connect', { host });
+    $('ne-url').textContent = a.url;
+    const fix = err === 'securedns' ? 'errDnsOff' : (err === 'tor' || err === 'torwait') ? 'errNewId' : '';
+    $('ne-fix').classList.toggle('hidden', !fix);
+    if (fix) $('ne-fix').textContent = t(fix);
+    $('ne-fix').dataset.fix = fix;
+  }
+  $('newtab').classList.toggle('hidden', !!(a && a.has_view) || warn || !!err);
   $('httpswarn').classList.toggle('hidden', !warn);
   if (warn) {
     $('hw-text').textContent = t('hwText', { host: hostOf(a.url) });
@@ -790,6 +802,15 @@ $('s-defprivate').onchange = (e) => save({ default_private: e.target.checked });
 $('cert-mgr').onclick = () => invoke('open_cert_manager').catch(err => showAlert('notice', errText(err), [[t('ok'), '', null]]));
 $('cert-afdl').onclick = () => { closePage(); invoke('new_tab', { url: 'https://firmaelectronica.gob.es/Home/Descargas.html', private: false }); };
 $('hw-back').onclick = () => invoke('nav_action', { action: 'home' });
+// Página de error: reintentar (y, según el motivo, apagar el DNS seguro o pedir circuitos nuevos).
+function retryActive() { const a = activeTab(); if (a && a.url) invoke('navigate', { id: a.id, input: a.url }).catch(err => showAlert('notice', errText(err), [[t('ok'), '', null]])); }
+$('ne-retry').onclick = retryActive;
+$('ne-fix').onclick = async () => {
+  const fix = $('ne-fix').dataset.fix;
+  if (fix === 'errDnsOff') await save({ secure_dns: false });
+  if (fix === 'errNewId') await invoke('new_identity');
+  retryActive();
+};
 $('hw-go').onclick = () => { const a = activeTab(); if (a) invoke('allow_http', { id: a.id }).catch(err => showAlert('notice', errText(err), [[t('ok'), '', null]])); };
 // Botones de la ventana. En Windows ya los pone el sistema en la barra de título.
 const FRAMELESS = !/Windows/.test(navigator.userAgent);
