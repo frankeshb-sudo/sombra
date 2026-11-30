@@ -78,14 +78,20 @@ Instalador (opcional): `cargo install tauri-cli --version "^2"` y luego `cargo t
 - Contraseñas: si olvidas la contraseña maestra **y** pierdes las 12 palabras, no hay forma de recuperarlas (así nadie más puede).
 - Previsto: favoritos e historial dentro de la bóveda, recuperación con llave USB / otro dispositivo / personas de confianza, versión Android.
 
-## Política de firma de código / Code signing policy
+## Instalador y firma de código / Installer and code signing
 
-Los instaladores de Windows de Sombra se firman con un certificado de **SignPath Foundation**, gracias a la firma gratuita para código libre de [SignPath.io](https://signpath.io).
+**De momento el instalador de Windows no está firmado.** Por eso Windows puede avisar o bloquearlo:
 
-*Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).*
+- **«Windows protegió su PC»** (SmartScreen): pulsa **Más información → Ejecutar de todas formas**.
+- **«El Control inteligente de aplicaciones bloqueó…»** (Windows 11): este aviso no se puede saltar; bloquea cualquier programa sin firma. Para instalar Sombra hay que desactivar el Control inteligente de aplicaciones (Seguridad de Windows → Control de aplicaciones y navegador), algo que decides tú: al desactivarlo, Windows deja de bloquear cualquier programa sin firma, no solo Sombra.
 
-- **Quién compila:** solo GitHub Actions, a partir del código de este repositorio (`.github/workflows/windows.yml`). Nada se firma a mano ni desde un equipo personal.
-- **Roles:** mantenedor, revisor y aprobador de cada firma: [frankeshb-sudo](https://github.com/frankeshb-sudo). Cada versión se aprueba a mano antes de firmarla.
+Es lo normal en programas nuevos sin certificado. El código completo está en este repositorio para que cualquiera pueda revisarlo. Estoy buscando una forma de distribuirlo firmado (por ejemplo, en la Microsoft Store).
+
+*The Windows installer is not code-signed yet. SmartScreen will show "Windows protected your PC" (click "More info → Run anyway"), and Windows 11 Smart App Control blocks unsigned programs.*
+
+- **Quién compila:** solo GitHub Actions, a partir del código de este repositorio (`.github/workflows/windows.yml`). Nada se compila a mano ni desde un equipo personal, así que el instalador corresponde exactamente a este código.
+- **Mantenedor:** [frankeshb-sudo](https://github.com/frankeshb-sudo).
+- **Desinstalar:** Configuración de Windows → Aplicaciones → Sombra → Desinstalar (o el desinstalador que se instala junto a Sombra).
 - **Privacidad:** Sombra no envía datos de uso ni telemetría a nadie. Solo se conecta a internet para lo que tú le pides: las webs que abres y, en modo Sombra, la red Tor para llevarlas.
 
 *Privacy: this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it (the websites you open and, in Sombra mode, the Tor network that carries them).*
