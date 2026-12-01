@@ -653,6 +653,21 @@ fn open_contact(sh: &Arc<Shared>, id: u32, private: bool, uri: &str) {
     });
 }
 
+/// Archivos que ejecutan código al abrirlos: Windows pide confirmación antes de guardarlos.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn runs_code(path: &str) -> bool {
+    const EXT: &[&str] = &[
+        "exe", "msi", "msix", "msixbundle", "appx", "appxbundle", "bat", "cmd", "com", "scr", "pif",
+        "ps1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta", "jar", "dll", "cpl", "msc", "lnk",
+        "reg", "inf", "application", "appref-ms", "gadget", "iso", "img", "vhd", "vhdx", "chm", "sct",
+        "msp", "mst", "psc1",
+    ];
+    std::path::Path::new(path)
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .is_some_and(|e| EXT.contains(&e.as_str()))
+}
+
 /// mailto: limpio, a partir de lo que va detrás de "mailto:".
 fn mail_uri(rest: &str) -> String {
     let (addr, query) = rest.split_once('?').unwrap_or((rest, ""));
@@ -846,16 +861,27 @@ fn windows_hooks(pw: tauri::webview::PlatformWebview, sh: Arc<Shared>, id: u32, 
         }
         // Descargas: progreso, tiempo que queda y carpeta, en la barra de descargas de Sombra
         // (en lugar del aviso propio de WebView2, que se dibujaría dentro de la página).
+        // Cuándo empezó la última descarga de esta pestaña: un enlace que acaba en descarga
+        // termina como navegación "fallida", y no debe salir la página de error.
+        // (Reloj monótono: no le afectan los cambios de hora. u64::MAX = ninguna todavía.)
+        let last_download = Arc::new(std::sync::atomic::AtomicU64::new(u64::MAX));
+        let base = std::time::Instant::now();
+        let now_ms = move || base.elapsed().as_millis() as u64;
         if let Ok(w4) = core.cast::<ICoreWebView2_4>() {
             let sh2 = sh.clone();
+            let last_dl = last_download.clone();
             let _ = w4.add_DownloadStarting(
                 &DownloadStartingEventHandler::create(Box::new(move |_, args| {
                     let Some(a) = args else { return Ok(()) };
-                    a.SetHandled(true)?;
+                    last_dl.store(now_ms(), Ordering::Relaxed);
                     let op = a.DownloadOperation()?;
                     let mut p = PWSTR::null();
                     a.ResultFilePath(&mut p)?;
                     let path = webview2_com::take_pwstr(p);
+                    // Programas (.exe, .msi...): Windows los retiene al 100 % hasta que alguien
+                    // dice "Conservar" en el aviso del motor. Ese aviso se deja ver (si se
+                    // ocultara, la descarga se quedaría parada para siempre).
+                    a.SetHandled(!runs_code(&path))?;
                     let mut total = 0i64;
                     op.TotalBytesToReceive(&mut total)?;
                     let did = crate::downloads::start(&sh2, private, &path, total.max(0) as u64);
@@ -912,12 +938,18 @@ fn windows_hooks(pw: tauri::webview::PlatformWebview, sh: Arc<Shared>, id: u32, 
             use webview2_com::Microsoft::Web::WebView2::Win32::*;
             use webview2_com::NavigationCompletedEventHandler;
             let sh2 = sh.clone();
+            let last_dl = last_download.clone();
             let _ = core.add_NavigationCompleted(
                 &NavigationCompletedEventHandler::create(Box::new(move |webview, args| {
                     let Some(a) = args else { return Ok(()) };
                     let mut ok = BOOL::default();
                     a.IsSuccess(&mut ok)?;
                     if ok.as_bool() {
+                        return Ok(());
+                    }
+                    // El enlace era una descarga (empezada hace un momento): la web sigue ahí.
+                    let t = last_dl.load(Ordering::Relaxed);
+                    if t != u64::MAX && now_ms().saturating_sub(t) < 5000 {
                         return Ok(());
                     }
                     // Si el servidor ha contestado (un 404, una descarga...), no es esto.
@@ -2208,6 +2240,14 @@ pub async fn wait_loaded(sh: &Shared, id: u32, secs: u64) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn programas_que_windows_retiene() {
+        assert!(super::runs_code(r"D:\Descargas\7z2606-x64.exe"));
+        assert!(super::runs_code("C:/x/Setup.MSI"));
+        assert!(!super::runs_code(r"D:\Descargas\dummy.pdf"));
+        assert!(!super::runs_code("sin-extension"));
+    }
+
     #[test]
     fn direcciones_de_contacto() {
         use super::percent_decode;
