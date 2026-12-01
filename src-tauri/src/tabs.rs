@@ -1630,7 +1630,9 @@ fn create_view(app: &AppHandle, sh: &Arc<Shared>, id: u32, url: url::Url) -> any
                             if cfg!(windows) {
                                 tokio::time::sleep(Duration::from_millis(600)).await;
                             }
-                            let ok = sh_h.tabs.lock().list.iter().any(|t| t.id == id && t.error.is_empty());
+                            // Sigue en esa misma web y sin error (si ya se ha ido a otra, al empezar
+                            // esa se borra el error de la anterior: no sirve como prueba).
+                            let ok = sh_h.tabs.lock().list.iter().any(|t| t.id == id && t.error.is_empty() && t.url == url_h);
                             if ok {
                                 sh_h.add_history(&url_h, &title);
                             }
