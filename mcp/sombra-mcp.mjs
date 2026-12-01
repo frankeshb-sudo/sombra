@@ -6,7 +6,7 @@
 //   command: node   args: ["<ruta>/mcp/sombra-mcp.mjs"]   env: { "SOMBRA_CLIENT": "Claude" }
 // Sombra debe estar abierto y con "Permitir que una IA use Sombra" activado.
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { createInterface } from 'node:readline';
@@ -16,7 +16,23 @@ let clientName = CLIENT || 'IA (MCP)';
 
 function controlFile() {
   if (process.env.SOMBRA_CONTROL_FILE) return process.env.SOMBRA_CONTROL_FILE;
-  if (process.platform === 'win32') return join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'Sombra', 'control.json');
+  if (process.platform === 'win32') {
+    const local = process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local');
+    // Instalado desde la Microsoft Store (MSIX): Windows guarda sus datos dentro de
+    // Packages\<paquete>\LocalCache\Local. Si hay varios, el más reciente.
+    const found = [join(local, 'Sombra', 'control.json')];
+    try {
+      for (const d of readdirSync(join(local, 'Packages'))) found.push(join(local, 'Packages', d, 'LocalCache', 'Local', 'Sombra', 'control.json'));
+    } catch {}
+    let best = found[0], when = -1;
+    for (const f of found) {
+      try {
+        const t = statSync(f).mtimeMs;
+        if (t > when) { best = f; when = t; }
+      } catch {}
+    }
+    return best;
+  }
   if (process.platform === 'darwin') return join(homedir(), 'Library', 'Application Support', 'Sombra', 'control.json');
   return join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'Sombra', 'control.json');
 }

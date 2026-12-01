@@ -49,7 +49,7 @@ Navegador **ligero y privado**: sin publicidad, con **Tor integrado**, elección
 
 3. Dile a la IA: *"Entra en tal web a través de Sombra y..."*. La primera vez Sombra te pedirá permiso.
 
-**Otras IAs o programas propios:** API HTTP en `http://127.0.0.1:<puerto>/v1/<acción>` (POST JSON) con la cabecera `Authorization: Bearer <token>`. Puerto y token están en `%LOCALAPPDATA%\Sombra\control.json` (Linux: `~/.local/share/Sombra/control.json`). Acciones: `status, open, read, click, type, select, scroll, back, forward, reload, tabs, switch_tab, close_tab, country, new_identity`.
+**Otras IAs o programas propios:** API HTTP en `http://127.0.0.1:<puerto>/v1/<acción>` (POST JSON) con la cabecera `Authorization: Bearer <token>`. Puerto y token están en `%LOCALAPPDATA%\Sombra\control.json` (instalado desde la Microsoft Store: `%LOCALAPPDATA%\Packages\<paquete de Sombra>\LocalCache\Local\Sombra\control.json`; Linux: `~/.local/share/Sombra/control.json`). Acciones: `status, open, read, click, type, select, scroll, back, forward, reload, tabs, switch_tab, close_tab, country, new_identity`.
 
 Reglas de seguridad (para todas las IAs): las **contraseñas** y los **CAPTCHA** los pone el usuario; **enviar formularios** necesita su permiso.
 
@@ -92,7 +92,7 @@ Es lo normal en programas nuevos sin certificado. El código completo está en e
 - **Quién compila:** solo GitHub Actions, a partir del código de este repositorio (`.github/workflows/windows.yml`). Nada se compila a mano ni desde un equipo personal, así que el instalador corresponde exactamente a este código.
 - **Mantenedor:** [frankeshb-sudo](https://github.com/frankeshb-sudo).
 - **Desinstalar:** Configuración de Windows → Aplicaciones → Sombra → Desinstalar (o el desinstalador que se instala junto a Sombra).
-- **Privacidad:** Sombra no envía datos de uso ni telemetría a nadie. Solo se conecta a internet para lo que tú le pides: las webs que abres y, en modo Sombra, la red Tor para llevarlas.
+- **Privacidad:** Sombra no envía datos de uso ni telemetría a nadie. Solo se conecta a internet para lo que tú le pides: las webs que abres y, en modo Sombra, la red Tor para llevarlas. Detalles en la [política de privacidad](PRIVACY.md).
 
 *Privacy: this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it (the websites you open and, in Sombra mode, the Tor network that carries them).*
 

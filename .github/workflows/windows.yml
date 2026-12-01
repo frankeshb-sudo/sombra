@@ -49,6 +49,47 @@ jobs:
           path: src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
 
+      # Paquete para la Microsoft Store (la Store lo firma). La identidad sale de Partner Center →
+      # Identidad del producto, guardada en Settings → Secrets and variables → Actions → Variables
+      # (MSIX_NAME, MSIX_PUBLISHER, MSIX_PUBLISHER_NAME). Sin ellas, identidad de prueba.
+      - name: Paquete MSIX (Microsoft Store)
+        continue-on-error: true   # si falla, el instalador normal sigue saliendo
+        shell: pwsh
+        env:
+          MSIX_NAME: ${{ vars.MSIX_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_NAME: ${{ vars.MSIX_PUBLISHER_NAME }}
+        run: ./tools/msix.ps1 -Out dist
+
+      # Prueba: instala el paquete en el servidor, abre Sombra y comprueba que arranca y que
+      # guarda sus datos dentro del paquete (como lo hará desde la Store).
+      - name: Probar el paquete MSIX
+        continue-on-error: true   # si falla, el instalador normal sigue saliendo
+        shell: pwsh
+        run: |
+          reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" /t REG_DWORD /f /v AllowDevelopmentWithoutDevLicense /d 1 | Out-Null
+          Add-AppxPackage -Register dist/msix-layout/AppxManifest.xml
+          $pkg = Get-AppxPackage | Where-Object { $_.InstallLocation -eq (Resolve-Path dist/msix-layout).Path }
+          if (-not $pkg) { throw "El paquete no se ha instalado" }
+          Start-Process "shell:AppsFolder\$($pkg.PackageFamilyName)!Sombra"
+          Start-Sleep -Seconds 25
+          $p = Get-Process sombra -ErrorAction SilentlyContinue
+          if (-not $p) { throw "Sombra no sigue abierto tras arrancar desde el paquete" }
+          $datos = Join-Path $env:LOCALAPPDATA "Packages\$($pkg.PackageFamilyName)\LocalCache\Local\Sombra"
+          $n = (Get-ChildItem $datos -Recurse -File -ErrorAction SilentlyContinue | Measure-Object).Count
+          Write-Host "Sombra abierto (PID $($p.Id -join ',')); archivos en $datos : $n"
+          if ($n -eq 0) { throw "Sombra no ha guardado nada en la carpeta del paquete" }
+          $p | Stop-Process -Force
+          Remove-AppxPackage $pkg.PackageFullName
+
+      - name: Guardar el paquete MSIX
+        continue-on-error: true   # si falla, el instalador normal sigue saliendo
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sombra-MSIX
+          path: dist/*.msix
+          if-no-files-found: error
+
       - name: Publicar en Releases (solo con etiqueta v*)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
