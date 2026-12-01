@@ -387,11 +387,18 @@ fn set_js_site(app: AppHandle, sh: Sh, host: String, allow: bool) -> Result<Valu
 }
 
 /// Barra de la ventana propia: "min", "max" (maximizar / restaurar), "close", "drag" (mover
-/// la ventana arrastrando la barra de pestañas) y "resize:<borde>".
+/// la ventana arrastrando la barra de pestañas), "resize:<borde>" y "state" (si está maximizada).
 #[tauri::command]
-fn window_action(app: AppHandle, action: String) -> Result<(), String> {
+fn window_action(app: AppHandle, action: String) -> Result<Value, String> {
     let w = app.get_window("main").ok_or("sin ventana")?;
-    match action.as_str() {
+    if action == "state" {
+        return Ok(json!(w.is_maximized().unwrap_or(false)));
+    }
+    window_do(&w, &action).map(|_| Value::Null)
+}
+
+fn window_do(w: &tauri::Window, action: &str) -> Result<(), String> {
+    match action {
         "min" => w.minimize().map_err(e2s),
         "close" => w.close().map_err(e2s),
         "drag" => w.start_dragging().map_err(e2s),
@@ -824,9 +831,19 @@ fn focus_existing(data_dir: &std::path::Path) {
     let _ = data_dir;
 }
 
+/// Carpeta de datos de Sombra. En la versión de pruebas, SOMBRA_DATA la cambia: así se puede
+/// probar en Windows con su propia carpeta, sin tocar la Sombra instalada ni sus datos.
+fn data_root() -> std::path::PathBuf {
+    #[cfg(debug_assertions)]
+    if let Some(d) = std::env::var_os("SOMBRA_DATA").filter(|d| !d.is_empty()) {
+        return d.into();
+    }
+    dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("Sombra")
+}
+
 fn main() {
     let _ = env_logger::try_init();
-    let data_dir = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("Sombra");
+    let data_dir = data_root();
     let _ = std::fs::create_dir_all(&data_dir);
     state::protect_dir(&data_dir);
     // Modo Sombra: nada de la navegación se conserva; su carpeta del motor se borra al abrir y
@@ -1252,7 +1269,7 @@ fn main() {
             if std::env::var("SOMBRA_SECTEST").as_deref() == Ok("ventana") {
                 let app2 = handle.clone();
                 tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(std::time::Duration::from_secs(6)).await;
+                    tokio::time::sleep(std::time::Duration::from_secs(15)).await;
                     let Some(w) = app2.get_window("main") else { return };
                     let ver = |app: AppHandle| async move {
                         tabs::eval_label(&app, "ui", "(() => document.documentElement.className + ' botones=' + !document.getElementById('winctl').classList.contains('hidden'))()".into()).await
@@ -1859,7 +1876,7 @@ fn main() {
                     // Lo último: las pestañas tal como quedaron (o nada, si no se quiere).
                     sh.save_session();
                 }
-                let dir = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("Sombra").join("webview");
+                let dir = data_root().join("webview");
                 let _ = std::fs::remove_dir_all(dir);
             }
         });

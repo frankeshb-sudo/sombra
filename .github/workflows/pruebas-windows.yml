@@ -1,0 +1,69 @@
+# Pruebas automáticas de Sombra (SOMBRA_SECTEST) en un Windows 11 de GitHub, sin Control
+# inteligente de aplicaciones. Solo a mano: pestaña "Actions" → "Pruebas de Windows" → "Run workflow".
+# Compila la versión de pruebas (debug), lanza cada prueba con su propia carpeta de datos y guarda
+# los registros en el artefacto "Sombra-pruebas-windows".
+name: Pruebas de Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      modos:
+        description: "Pruebas a lanzar (separadas por espacios)"
+        default: "ventana errores iconos menu contacto modos reabrir cookies sesion"
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Caché de compilación
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: debug
+
+      - name: Compilar la versión de pruebas
+        working-directory: src-tauri
+        run: cargo build
+
+      - name: Lanzar las pruebas
+        shell: pwsh
+        env:
+          MODOS: ${{ inputs.modos }}
+        run: |
+          $exe = (Resolve-Path src-tauri/target/debug/sombra.exe).Path
+          $base = Join-Path $env:RUNNER_TEMP "pruebas"
+          $fallos = @()
+          foreach ($m in ($env:MODOS -split '\s+' | Where-Object { $_ -match '^[a-z]+$' })) {
+            Write-Host "::group::$m"
+            if ($m -eq "sesion") {
+              ./tools/sectest-win.ps1 -Modo sesion -Fase 1 -Exe $exe -Datos "$base\sesion" -Segundos 240
+              if ($LASTEXITCODE) { $fallos += "sesion1" }
+              ./tools/sectest-win.ps1 -Modo sesion -Fase 2 -Exe $exe -Datos "$base\sesion" -Segundos 240
+              if ($LASTEXITCODE) { $fallos += "sesion2" }
+            } else {
+              ./tools/sectest-win.ps1 -Modo $m -Exe $exe -Datos "$base\$m" -Segundos 300
+              if ($LASTEXITCODE) { $fallos += $m }
+            }
+            Write-Host "::endgroup::"
+          }
+          # Juntar los registros (sin las carpetas de datos del navegador).
+          New-Item -ItemType Directory -Force dist/pruebas | Out-Null
+          Get-ChildItem $base -Recurse -Filter *.log | Copy-Item -Destination dist/pruebas
+          if ($fallos) { throw "Pruebas que no han terminado bien: $($fallos -join ', ')" }
+
+      - name: Guardar los registros
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sombra-pruebas-windows
+          path: dist/pruebas/*.log
+          if-no-files-found: warn

@@ -864,10 +864,10 @@ const IS_WIN = /Windows/.test(navigator.userAgent);
 let maximized = false;
 if (FRAMELESS) { $('winctl').classList.remove('hidden'); document.documentElement.classList.add('frameless'); }
 if (IS_WIN) document.documentElement.classList.add('win');
-listen('maximized', (ev) => {
-  maximized = !!ev.payload;
-  document.documentElement.classList.toggle('maximized', maximized);
-});
+const setMaximized = (on) => { maximized = !!on; document.documentElement.classList.toggle('maximized', maximized); };
+listen('maximized', (ev) => setMaximized(ev.payload));
+// Al arrancar se pregunta: el aviso pudo llegar antes de que la interfaz estuviera lista.
+invoke('window_action', { action: 'state' }).then(setMaximized).catch(() => {});
 // Sin barra del sistema, los bordes de la ventana (5 px) sirven para cambiar su tamaño.
 const EDGE = 5;
 const edgeDir = (e) => {

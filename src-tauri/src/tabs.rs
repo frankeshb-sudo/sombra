@@ -1622,9 +1622,19 @@ fn create_view(app: &AppHandle, sh: &Arc<Shared>, id: u32, url: url::Url) -> any
                     });
                     // Modo Sombra: nada se guarda, tampoco en el historial. Ni las webs que no
                     // se han podido abrir.
-                    let failed = sh_load.tabs.lock().list.iter().any(|t| t.id == id && !t.error.is_empty());
-                    if !private && !failed {
-                        sh_load.add_history(&url, &title);
+                    // En Windows el motor avisa de "terminado" un momento ANTES que del error: se
+                    // espera un poco para saber si la web ha cargado de verdad.
+                    if !private {
+                        let (sh_h, url_h) = (sh_load.clone(), url.clone());
+                        tauri::async_runtime::spawn(async move {
+                            if cfg!(windows) {
+                                tokio::time::sleep(Duration::from_millis(600)).await;
+                            }
+                            let ok = sh_h.tabs.lock().list.iter().any(|t| t.id == id && t.error.is_empty());
+                            if ok {
+                                sh_h.add_history(&url_h, &title);
+                            }
+                        });
                     }
                     let sh2 = sh_load.clone();
                     let app2 = app_load.clone();
