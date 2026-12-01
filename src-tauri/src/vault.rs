@@ -391,6 +391,34 @@ impl Vault {
         }
     }
 
+    /// Contraseñas importadas de otro navegador (web, usuario, contraseña).
+    /// Las que ya tienes para esa web y usuario no se tocan (el archivo puede ser más viejo
+    /// que tu contraseña actual). Devuelve (nuevas, ya guardadas con otra contraseña).
+    pub fn import(&self, items: Vec<(String, String, Zeroizing<String>)>) -> Result<(usize, usize), String> {
+        let mut g = self.inner.lock();
+        g.last_use = now();
+        let d = g.data.as_mut().ok_or("vaultLocked")?;
+        let (mut added, mut kept) = (0, 0);
+        for (host, user, pass) in &items {
+            let host = norm_host(host);
+            match d.entries.iter().find(|e| e.host == host && e.user == *user) {
+                Some(e) => {
+                    if e.pass != **pass {
+                        kept += 1;
+                    }
+                }
+                None => {
+                    Self::save_entry(d, &host, user, pass);
+                    added += 1;
+                }
+            }
+        }
+        if added > 0 {
+            self.persist(&mut g);
+        }
+        Ok((added, kept))
+    }
+
     /// Una web ha enviado un formulario con contraseña. Devuelve la pregunta para
     /// el usuario, o None si no hay que preguntar (ya guardada o "Nunca").
     pub fn capture(&self, host: &str, user: &str, pass: Zeroizing<String>) -> Option<Value> {
@@ -457,6 +485,26 @@ impl Vault {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn importar() {
+        let dir = std::env::temp_dir().join(format!("sombra-vault-imp-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::remove_file(dir.join("vault.json"));
+        let v = Vault::new(&dir);
+        let item = |h: &str, u: &str, p: &str| (h.to_string(), u.to_string(), Zeroizing::new(p.to_string()));
+        // Cerrada: no se puede.
+        v.create("contraseña-larga", "", "es").unwrap();
+        v.lock();
+        assert_eq!(v.import(vec![item("a.com", "ana", "x")]), Err("vaultLocked".into()));
+        v.unlock("contraseña-larga").unwrap();
+        assert_eq!(v.import(vec![item("www.a.com", "ana", "uno"), item("b.org", "luis", "dos")]), Ok((2, 0)));
+        // Repetir: la igual no cuenta; la distinta NO sustituye a la que ya tenías.
+        assert_eq!(v.import(vec![item("a.com", "ana", "uno"), item("b.org", "luis", "tres")]), Ok((0, 1)));
+        let m = v.matches("b.org").unwrap();
+        assert_eq!(v.reveal(m[0]["id"].as_u64().unwrap()).unwrap(), "dos");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn create_unlock_recover() {

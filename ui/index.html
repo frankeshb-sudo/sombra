@@ -164,6 +164,16 @@
             <p class="muted small hidden" id="cert-mgr-note" data-t="certManagerNote"></p>
             <p class="muted small hidden" id="cert-cancel-note" data-t="certCancelNote"></p>
           </section>
+          <section class="card" id="importer">
+            <h3 data-t="importTitle"></h3>
+            <p class="muted small" data-t="importNote"></p>
+            <div id="imp-list"></div>
+            <p class="imp-sub" data-t="importPassTitle"></p>
+            <p class="muted small" data-t="importPassNote"></p>
+            <div class="btns"><button id="imp-pass" class="btn" data-t="importPassBtn"></button></div>
+            <input type="file" id="imp-file" accept=".csv,text/csv" class="hidden">
+            <p id="imp-msg" class="ok-msg hidden"></p>
+          </section>
           <section class="card" id="cleaner">
             <h3 data-t="cleaner"></h3>
             <div class="checks">

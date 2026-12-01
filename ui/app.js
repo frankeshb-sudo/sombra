@@ -195,7 +195,10 @@ function renderBookmarks() {
   bmKey = key;
   const bar = $('bookmarks'); bar.textContent = '';
   const sp = $('speed'); sp.textContent = '';
-  for (const b of S.bookmarks) {
+  let dials = 0;
+  // En la barra, los favoritos sueltos; los importados en carpetas salen al buscar en la barra
+  // de direcciones. En la pestaña nueva, como mucho 24 accesos.
+  for (const b of S.bookmarks.filter(b => !b.folder)) {
     const btn = el('button', 'bm', b.title || hostOf(b.url));
     btn.title = b.url + '\n' + t('removeBm');
     btn.onclick = () => { closePage(); invoke('navigate', { id: null, input: b.url }); };
@@ -205,7 +208,7 @@ function renderBookmarks() {
     d.append(el('div', 'l', ((b.title || hostOf(b.url)).trim()[0] || '?').toUpperCase()), el('div', 'n', b.title || hostOf(b.url)));
     d.onclick = btn.onclick;
     d.oncontextmenu = btn.oncontextmenu;
-    sp.append(d);
+    if (dials++ < 24) sp.append(d);
   }
 }
 
@@ -364,8 +367,8 @@ function fillStaticLists() {
 
 /* Permisos guardados de las webs: cada uno se puede cambiar o quitar (se volverá a preguntar). */
 async function loadPerms() {
-  const box = $('s-perms'); box.textContent = '';
   const list = await invoke('site_perms').catch(() => []);
+  const box = $('s-perms'); box.textContent = '';
   if (!list.length) { box.append(el('p', 'muted small', t('sitePermsNone'))); return; }
   for (const p of list) {
     const row = el('div', 'perm-row');
@@ -382,8 +385,43 @@ async function loadPerms() {
   }
 }
 
+/* Importar de otro navegador: favoritos (perfil por perfil) y contraseñas (CSV exportado). */
+function impMsg(text) { const m = $('imp-msg'); m.textContent = text; m.classList.remove('hidden'); }
+async function loadImport() {
+  const list = await invoke('import_sources').catch(() => []);
+  // Se vacía después de esperar: si se piden dos listas seguidas, no salen repetidas.
+  const box = $('imp-list'); box.textContent = '';
+  if (!list.length) { box.append(el('p', 'muted small', t('importNone'))); return; }
+  for (const s of list) {
+    const row = el('div', 'perm-row');
+    row.append(el('span', 'po', s.browser + ' · ' + s.profile), el('span', 'pk', t('importCount', { n: s.count })));
+    const b = el('button', 'btn', t('importBm'));
+    b.disabled = !s.count;
+    b.onclick = async () => {
+      b.disabled = true;
+      try { const r = await invoke('import_bookmarks', { id: s.id }); impMsg(t('importBmDone', { n: r.added })); refresh(); }
+      catch (err) { showAlert('notice', errText(err), [[t('ok'), '', null]]); }
+      finally { b.disabled = false; }
+    };
+    row.append(b);
+    box.append(row);
+  }
+}
+$('imp-pass').onclick = () => $('imp-file').click();
+$('imp-file').onchange = async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  if (f.size > 5 * 1024 * 1024) { showAlert('notice', t('importTooBig'), [[t('ok'), '', null]]); return; }
+  try {
+    const r = await invoke('import_passwords', { csv: await f.text() });
+    impMsg(t('importPassDone', { a: r.added, u: r.kept, s: r.skipped }));
+  } catch (err) { showAlert('notice', errText(err), [[t('ok'), '', null]]); }
+};
+
 function fillSettings() {
   loadPerms();
+  loadImport();
   const s = S.settings;
   $('s-lang').value = s.language;
   $('s-theme').value = s.theme;

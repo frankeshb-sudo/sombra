@@ -64,6 +64,12 @@ button { cursor: pointer; }
 .tab.private { color: #c9b5f5; }
 .tab.private.active, .tab.private:hover { background: var(--sombra-bg); color: var(--sombra-text); }
 .tab .pv { display: flex; flex: none; }
+#imp-list .perm-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+#imp-list .po { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#imp-list .pk { color: var(--muted); white-space: nowrap; }
+.imp-sub { font-weight: 600; margin: 14px 0 4px; }
+#imp-list .btn { width: auto; flex: none; padding: 4px 12px; }
+#imp-list .btn:disabled { opacity: .45; cursor: default; }
 #s-perms .perm-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
 #s-perms .po { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #s-perms .pk { color: var(--muted); white-space: nowrap; }

@@ -11,6 +11,7 @@ mod blocker;
 mod control;
 mod doh;
 mod downloads;
+mod import;
 mod proxy;
 mod state;
 mod tabs;
@@ -508,6 +509,43 @@ fn add_bookmark(sh: Sh, url: String, title: String, folder: Option<String>) {
     sh.save_bookmarks();
 }
 
+/// Importar: otros navegadores de este equipo, con sus favoritos por perfil.
+#[tauri::command]
+fn import_sources() -> Value {
+    import::list()
+}
+
+/// Importar los favoritos de un perfil de otro navegador (sin repetir los que ya hay).
+#[tauri::command]
+fn import_bookmarks(sh: Sh, id: String) -> Result<Value, String> {
+    let list = import::bookmarks(&id)?;
+    let total = list.len();
+    let added = {
+        let mut b = sh.bookmarks.lock();
+        let mut seen: std::collections::HashSet<String> = b.iter().map(|x| x.url.clone()).collect();
+        let before = b.len();
+        b.extend(list.into_iter().filter(|x| seen.insert(x.url.clone())));
+        b.len() - before
+    };
+    sh.save_bookmarks();
+    Ok(json!({ "added": added, "total": total }))
+}
+
+/// Importar contraseñas del CSV exportado por otro navegador, a la bóveda (abierta).
+#[tauri::command]
+fn import_passwords(sh: Sh, csv: String) -> Result<Value, String> {
+    let csv = zeroize::Zeroizing::new(csv);
+    if csv.len() > import::MAX_CSV {
+        return Err("importTooBig".into());
+    }
+    if !sh.vault.is_unlocked() {
+        return Err("vaultLocked".into());
+    }
+    let (items, skipped) = import::passwords(csv)?;
+    let (added, kept) = sh.vault.import(items)?;
+    Ok(json!({ "added": added, "kept": kept, "skipped": skipped }))
+}
+
 #[tauri::command]
 fn remove_bookmark(sh: Sh, url: String) {
     sh.bookmarks.lock().retain(|x| x.url != url);
@@ -889,6 +927,9 @@ fn main() {
             vault_fill,
             cred_answer,
             window_action,
+            import_sources,
+            import_bookmarks,
+            import_passwords,
             set_js_site,
             allow_http,
         ])
