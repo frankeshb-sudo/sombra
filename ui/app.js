@@ -872,9 +872,10 @@ function runShortcut(n) {
   const ids = S ? S.tabs.map(x => x.id) : [];
   const i = ids.indexOf(S && S.active);
   switch (n) {
-    // Pestaña nueva: el cursor queda en la barra de direcciones para escribir (como en Chrome).
-    case 'newtab': $('btn-newtab').click(); $('addr').focus(); break;
-    case 'newtab-private': $('btn-newtab-private').click(); $('addr').focus(); break;
+    // Pestaña nueva: el cursor queda en la barra de direcciones, vacía, para escribir (como en
+    // Chrome). Se vacía ya: mientras se escribe no se repinta, y se quedaría la de la pestaña anterior.
+    case 'newtab': $('btn-newtab').click(); $('addr').value = ''; $('addr').focus(); break;
+    case 'newtab-private': $('btn-newtab-private').click(); $('addr').value = ''; $('addr').focus(); break;
     case 'reopen': invoke('reopen_tab', {}).catch(err => showAlert('notice', errText(err), [[t('ok'), '', null]])); break;
     case 'close': if (S && S.active) invoke('close_tab', { id: S.active }); break;
     case 'addr': $('addr').focus(); break;
