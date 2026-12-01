@@ -385,8 +385,8 @@ fn set_js_site(app: AppHandle, sh: Sh, host: String, allow: bool) -> Result<Valu
     Ok(json!(*sh.settings.lock()))
 }
 
-/// Barra de la ventana propia (Linux): "min", "max" (maximizar / restaurar), "close"
-/// y "drag" (mover la ventana arrastrando la barra de pestañas).
+/// Barra de la ventana propia: "min", "max" (maximizar / restaurar), "close", "drag" (mover
+/// la ventana arrastrando la barra de pestañas) y "resize:<borde>".
 #[tauri::command]
 fn window_action(app: AppHandle, action: String) -> Result<(), String> {
     let w = app.get_window("main").ok_or("sin ventana")?;
@@ -947,7 +947,7 @@ fn main() {
 
             #[cfg(debug_assertions)]
             if ["SOMBRA_SELFTEST", "SOMBRA_AUDIT"].iter().any(|v| std::env::var(v).is_ok())
-                || std::env::var("SOMBRA_SECTEST").is_ok_and(|v| !["modos", "afirma", "reabrir", "descargas", "cookies", "sesion", "iconos", "menu", "medir", "permisos", "errores"].contains(&v.as_str()))
+                || std::env::var("SOMBRA_SECTEST").is_ok_and(|v| !["modos", "afirma", "reabrir", "descargas", "cookies", "sesion", "iconos", "menu", "medir", "permisos", "errores", "ventana"].contains(&v.as_str()))
             {
                 sh.settings.lock().default_private = true;
             }
@@ -1163,6 +1163,27 @@ fn main() {
                     log::warn!("SECTEST permisos 5 modo Sombra: sin preguntar={} web: {}", sh2.pending_approvals().is_empty(), leer(app2.clone(), p).await);
                     sh2.remove_site_perm("https://www.wikipedia.org", None);
                     log::warn!("SECTEST permisos fin");
+                });
+            }
+
+            // Solo en pruebas (SOMBRA_SECTEST=ventana): barra propia; maximizar y restaurar.
+            #[cfg(debug_assertions)]
+            if std::env::var("SOMBRA_SECTEST").as_deref() == Ok("ventana") {
+                let app2 = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_secs(6)).await;
+                    let Some(w) = app2.get_window("main") else { return };
+                    let ver = |app: AppHandle| async move {
+                        tabs::eval_label(&app, "ui", "(() => document.documentElement.className + ' botones=' + !document.getElementById('winctl').classList.contains('hidden'))()".into()).await
+                    };
+                    log::warn!("SECTEST ventana 1 inicio: maximizada={:?} ui={:?}", w.is_maximized(), ver(app2.clone()).await);
+                    let _ = w.maximize();
+                    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                    log::warn!("SECTEST ventana 2 maximizada: maximizada={:?} ui={:?}", w.is_maximized(), ver(app2.clone()).await);
+                    let _ = w.unmaximize();
+                    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                    log::warn!("SECTEST ventana 3 restaurada: maximizada={:?} ui={:?}", w.is_maximized(), ver(app2.clone()).await);
+                    log::warn!("SECTEST ventana fin");
                 });
             }
 
@@ -1440,7 +1461,7 @@ fn main() {
 
             // Solo en pruebas (SOMBRA_SECTEST=1): niveles de seguridad y anuncios de YouTube.
             #[cfg(debug_assertions)]
-            if std::env::var("SOMBRA_SECTEST").is_ok_and(|v| !["modos", "afirma", "reabrir", "descargas", "cookies", "sesion", "iconos", "menu", "medir", "permisos", "errores"].contains(&v.as_str())) {
+            if std::env::var("SOMBRA_SECTEST").is_ok_and(|v| !["modos", "afirma", "reabrir", "descargas", "cookies", "sesion", "iconos", "menu", "medir", "permisos", "errores", "ventana"].contains(&v.as_str())) {
                 let (app2, sh2) = (handle.clone(), sh.clone());
                 tauri::async_runtime::spawn(async move {
                     sh2.tor.ensure_started();
@@ -1677,14 +1698,28 @@ fn main() {
                     }
                 });
             }
-            // En Linux la ventana no lleva la barra del sistema (en Ubuntu/WSL solo traía la ×):
-            // Sombra pone − □ × juntos a la derecha de las pestañas. En Windows, la del sistema.
+            // Sin la barra del sistema: las pestañas van arriba del todo (como en Chrome) y Sombra
+            // pone − □ × a su derecha. Arrastrar la barra de pestañas mueve la ventana (con el
+            // ajuste a los bordes de Windows) y los bordes cambian su tamaño.
             let window = tauri::window::WindowBuilder::new(app, "main")
                 .title("Sombra")
                 .inner_size(1200.0, 800.0)
                 .min_inner_size(420.0, 360.0)
-                .decorations(cfg!(windows))
+                .decorations(false)
                 .build()?;
+            // La interfaz necesita saber si está maximizada (icono de □ y bordes para el tamaño).
+            {
+                let (sh_w, w2) = (sh.clone(), window.clone());
+                let was = std::sync::atomic::AtomicBool::new(false);
+                window.on_window_event(move |e| {
+                    if let tauri::WindowEvent::Resized(_) = e {
+                        let max = w2.is_maximized().unwrap_or(false);
+                        if was.swap(max, std::sync::atomic::Ordering::Relaxed) != max {
+                            sh_w.emit("maximized", max);
+                        }
+                    }
+                });
+            }
             let size = window.inner_size()?;
             let ui = tabs::engine_setup(WebviewBuilder::new("ui", WebviewUrl::App("index.html".into())), true)
                 .auto_resize()

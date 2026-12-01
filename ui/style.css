@@ -135,8 +135,16 @@ select.pill { appearance: none; padding-right: 10px; max-width: 150px; }
 .alert button.no { background: transparent; color: var(--text); border: 1px solid var(--text); }
 
 main { flex: 1; display: flex; min-height: 0; }
-/* Ventana sin barra del sistema (Linux): un borde fino para poder redimensionarla. */
+/* Ventana sin barra del sistema: un borde fino para poder redimensionarla (no si está maximizada). */
 html.frameless main { padding: 0 4px 4px; background: var(--bar2); }
+html.frameless.maximized main { padding: 0; }
+#btn-max .i-restore, html.maximized #btn-max .i-max { display: none; }
+html.maximized #btn-max .i-restore { display: block; }
+/* Windows: − □ × como los del sistema, pegados arriba a la derecha. */
+html.win #tabbar { padding-right: 0; padding-top: 0; }
+html.win #tabbar > .brand, html.win #tabs, html.win #btn-newtab, html.win #btn-newtab-private { margin-top: 6px; }
+html.win #winctl { gap: 0; align-self: stretch; }
+html.win #winctl .icon { padding: 0 16px; border-radius: 0; height: 100%; min-height: 32px; }
 #content { flex: 1; position: relative; min-width: 0; }
 #newtab { position: absolute; inset: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; padding: 8vh 16px 24px; }
 .hero { text-align: center; width: min(560px, 100%); }

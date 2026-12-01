@@ -78,9 +78,23 @@ jobs:
           $datos = Join-Path $env:LOCALAPPDATA "Packages\$($pkg.PackageFamilyName)\LocalCache\Local\Sombra"
           $n = (Get-ChildItem $datos -Recurse -File -ErrorAction SilentlyContinue | Measure-Object).Count
           Write-Host "Sombra abierto (PID $($p.Id -join ',')); archivos en $datos : $n"
+          # Captura de la pantalla del servidor, para ver Sombra tal como se ve en Windows.
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($img).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $img.Save("dist/captura-windows.png", [System.Drawing.Imaging.ImageFormat]::Png)
           if ($n -eq 0) { throw "Sombra no ha guardado nada en la carpeta del paquete" }
           $p | Stop-Process -Force
           Remove-AppxPackage $pkg.PackageFullName
+
+      - name: Guardar la captura de Windows
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sombra-captura
+          path: dist/captura-windows.png
+          if-no-files-found: ignore
 
       - name: Guardar el paquete MSIX
         continue-on-error: true   # si falla, el instalador normal sigue saliendo

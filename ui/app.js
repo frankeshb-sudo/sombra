@@ -812,12 +812,20 @@ $('ne-fix').onclick = async () => {
   retryActive();
 };
 $('hw-go').onclick = () => { const a = activeTab(); if (a) invoke('allow_http', { id: a.id }).catch(err => showAlert('notice', errText(err), [[t('ok'), '', null]])); };
-// Botones de la ventana. En Windows ya los pone el sistema en la barra de título.
-const FRAMELESS = !/Windows/.test(navigator.userAgent);
+// Botones de la ventana: Sombra no lleva la barra del sistema, las pestañas van arriba del todo.
+const FRAMELESS = true;
+const IS_WIN = /Windows/.test(navigator.userAgent);
+let maximized = false;
 if (FRAMELESS) { $('winctl').classList.remove('hidden'); document.documentElement.classList.add('frameless'); }
+if (IS_WIN) document.documentElement.classList.add('win');
+listen('maximized', (ev) => {
+  maximized = !!ev.payload;
+  document.documentElement.classList.toggle('maximized', maximized);
+});
 // Sin barra del sistema, los bordes de la ventana (5 px) sirven para cambiar su tamaño.
 const EDGE = 5;
 const edgeDir = (e) => {
+  if (maximized) return '';
   let d = e.clientY < EDGE ? 'North' : e.clientY >= innerHeight - EDGE ? 'South' : '';
   d += e.clientX < EDGE ? 'West' : e.clientX >= innerWidth - EDGE ? 'East' : '';
   return d;
@@ -836,12 +844,28 @@ $('btn-min').onclick = () => invoke('window_action', { action: 'min' });
 $('btn-max').onclick = () => invoke('window_action', { action: 'max' });
 $('btn-close').onclick = () => invoke('window_action', { action: 'close' });
 // La zona vacía de la barra de pestañas mueve la ventana; doble clic la maximiza.
-$('tabbar').addEventListener('mousedown', (e) => {
-  if (e.button !== 0 || $('winctl').classList.contains('hidden')) return;
-  if (e.target !== $('tabbar') && e.target !== $('tabs') && !e.target.closest('.brand')) return;
-  e.preventDefault();
-  invoke('window_action', { action: e.detail === 2 ? 'max' : 'drag' });
-});
+const dragZone = (e) => e.button === 0 && !$('winctl').classList.contains('hidden') &&
+  (e.target === $('tabbar') || e.target === $('tabs') || !!e.target.closest('.brand'));
+if (IS_WIN) {
+  // Windows: el movimiento empieza al arrastrar unos píxeles (si empezara al pulsar, el
+  // sistema se queda el clic y el doble clic no llegaría).
+  let press = null;
+  $('tabbar').addEventListener('mousedown', (e) => { if (dragZone(e)) { e.preventDefault(); press = [e.screenX, e.screenY]; } });
+  document.addEventListener('mousemove', (e) => {
+    if (!press || !(e.buttons & 1)) { press = null; return; }
+    if (Math.abs(e.screenX - press[0]) + Math.abs(e.screenY - press[1]) < 4) return;
+    press = null;
+    invoke('window_action', { action: 'drag' });
+  });
+  document.addEventListener('mouseup', () => { press = null; });
+  $('tabbar').addEventListener('dblclick', (e) => { if (dragZone(e)) invoke('window_action', { action: 'max' }); });
+} else {
+  $('tabbar').addEventListener('mousedown', (e) => {
+    if (!dragZone(e)) return;
+    e.preventDefault();
+    invoke('window_action', { action: e.detail === 2 ? 'max' : 'drag' });
+  });
+}
 document.querySelectorAll('input[name=hmode]').forEach(r => { r.onchange = () => save({ history_mode: r.value }); });
 document.querySelectorAll('input[name=seclvl]').forEach(r => { r.onchange = () => save({ security_level: Number(r.value) }); });
 $('s-engine').onchange = (e) => {
