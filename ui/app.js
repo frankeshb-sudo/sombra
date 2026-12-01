@@ -385,6 +385,14 @@ async function loadPerms() {
   }
 }
 
+/* Ayuda: la web de preguntas frecuentes, en una pestaña normal (en español o en inglés). */
+const HELP_URL = 'https://frankeshb-sudo.github.io/sombra/';
+function openHelp() {
+  closePage();
+  invoke('new_tab', { url: HELP_URL + (['es', 'ca'].includes(LANG) ? '' : 'en/'), private: false });
+}
+$('btn-help').onclick = openHelp;
+
 /* Importar de otro navegador: favoritos (perfil por perfil) y contraseñas (CSV exportado). */
 function impMsg(text) { const m = $('imp-msg'); m.textContent = text; m.classList.remove('hidden'); }
 async function loadImport() {
@@ -945,6 +953,7 @@ function runShortcut(n) {
     case 'history': openPage('history'); break;
     case 'home': $('btn-home').click(); break;
     case 'clean': $('btn-quickclean').click(); break;
+    case 'help': openHelp(); break;
     case 'next-tab': case 'prev-tab':
       if (ids.length > 1) invoke('activate_tab', { id: ids[(i + (n === 'next-tab' ? 1 : ids.length - 1)) % ids.length] });
       break;

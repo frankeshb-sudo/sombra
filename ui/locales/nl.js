@@ -214,4 +214,7 @@ I18N.nl = {
   ap_phone: "{host} wil je bel-app openen om {to} te bellen. Openen?",
   ap_mailSombra: "{host} wil je e-mailprogramma openen om te schrijven naar {to}. Je bent in Sombra-modus: dat programma gebruikt geen Tor en de e-mail gaat vanaf je eigen account. Openen?",
   ap_phoneSombra: "{host} wil je bel-app openen om {to} te bellen. Je bent in Sombra-modus: het gesprek gaat niet via Tor en toont je nummer. Openen?",
+  helpTitle: "Help",
+  helpNote: "Antwoorden op de meest gestelde vragen over Sombra. Ook met de F1-toets.",
+  helpOpen: "Help openen",
 };

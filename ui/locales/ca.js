@@ -214,4 +214,7 @@ I18N.ca = {
   ap_phone: "{host} vol obrir la teva app de trucades per trucar al {to}. L'obres?",
   ap_mailSombra: "{host} vol obrir el teu programa de correu per escriure a {to}. Ets en mode Sombra: aquest programa no va per Tor i el correu sortirà del teu compte. L'obres?",
   ap_phoneSombra: "{host} vol obrir la teva app de trucades per trucar al {to}. Ets en mode Sombra: la trucada no va per Tor i mostrarà el teu número. L'obres?",
+  helpTitle: "Ajuda",
+  helpNote: "Respostes a les preguntes més freqüents sobre Sombra. També amb la tecla F1.",
+  helpOpen: "Obre l'ajuda",
 };

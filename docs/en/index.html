@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sombra Help</title>
+<meta name="description" content="Frequently asked questions about Sombra, the lightweight private browser with Tor built in.">
+<link rel="stylesheet" href="../estilo.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%238b74e8' d='M15.5 4.5a8 8 0 1 0 4 11.5 7 7 0 0 1-4-11.5z'/%3E%3C/svg%3E">
+</head>
+<body>
+<a class="lang" href="../" hreflang="es">Español</a>
+<div class="wrap">
+<header>
+  <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path fill="#8b74e8" d="M15.5 4.5a8 8 0 1 0 4 11.5 7 7 0 0 1-4-11.5z"/></svg>
+  <h1>Sombra Help</h1>
+  <p>Sombra is a lightweight, private web browser, free and open source: no ads, no telemetry, Tor built in.</p>
+  <div class="actions">
+    <a class="btn" href="https://github.com/frankeshb-sudo/sombra/releases/latest">Download Sombra</a>
+    <a class="btn ghost" href="https://github.com/frankeshb-sudo/sombra/issues">Report a bug</a>
+  </div>
+</header>
+
+<input id="buscar" type="search" placeholder="Search your question (e.g. passwords, slow, import…)" aria-label="Search the help">
+<p id="estado" class="nota" role="status" aria-live="polite" data-n="{n} questions found"></p>
+<p id="nada">No question matches those words. Try others or <a href="https://github.com/frankeshb-sudo/sombra/issues">ask us</a>.</p>
+
+<h2>Getting started</h2>
+
+<details><summary>What is Sombra?</summary><div>
+<p>A browser for Windows (Linux and Android coming) designed so nobody can follow you around the internet. It has two modes that never share anything:</p>
+<ul>
+<li><b>Normal mode</b>: for everyday use. Fast direct connection, no ads or trackers, always encrypted (https). Keeps your sessions, bookmarks and history on your device.</li>
+<li><b>Sombra mode</b> (the purple tab): everything goes through the <a href="https://www.torproject.org/">Tor</a> network, websites don't see your IP address and nothing is saved when you close it.</li>
+</ul>
+<p>It also has an encrypted password manager, fingerprinting protection, 13 languages and a safe way for an AI to browse for you.</p>
+</div></details>
+
+<details><summary>Is it free? Does it show ads or spy on me?</summary><div>
+<p>It's free and open source (GPL-3.0): anyone can see how it's made on <a href="https://github.com/frankeshb-sudo/sombra">GitHub</a>. It shows no ads, has no telemetry and sends nothing to anyone except what you ask for while browsing. Details in the <a href="https://github.com/frankeshb-sudo/sombra/blob/main/PRIVACY.md">privacy policy</a>.</p>
+</div></details>
+
+<details><summary>How do I install it on Windows?</summary><div>
+<ol>
+<li>Download the installer (<code>Sombra_…_x64-setup.exe</code>) from the <a href="https://github.com/frankeshb-sudo/sombra/releases/latest">downloads page</a>.</li>
+<li>Double-click it. It doesn't need administrator rights: it installs just for your user.</li>
+</ol>
+<p>It's also planned for the <b>Microsoft Store</b>, which will install and update it for you.</p>
+<p>It works on Windows 10 and 11. Windows 7, 8 and 8.1 aren't possible: Microsoft no longer supports the engine that shows web pages (WebView2) on them.</p>
+</div></details>
+
+<details><summary>Windows says "Windows protected your PC" or "Smart App Control blocked…"</summary><div>
+<p>That's because the installer isn't code-signed yet (certificates cost money every year). The full source code is on GitHub so anyone can check it.</p>
+<ul>
+<li><b>"Windows protected your PC"</b> (blue screen): click <b>More info</b>, then <b>Run anyway</b>.</li>
+<li><b>"Smart App Control blocked…"</b>: this one can't be skipped. Install it from the Microsoft Store (once published, it's signed by Microsoft) or, if you decide to, turn off Smart App Control in Windows Security → App &amp; browser control. Keep in mind Windows will then let any unsigned program run.</li>
+</ul>
+</div></details>
+
+<details><summary>Does it work on Linux, Mac, Android or iPhone?</summary><div>
+<p>Right now, on Windows 10 and 11. Linux (Ubuntu, Linux Mint, Debian, Fedora…) and Android come next. Mac and iPhone aren't planned for now.</p>
+</div></details>
+
+<h2>Normal mode and Sombra mode</h2>
+
+<details><summary>When should I use each mode?</summary><div>
+<ul>
+<li><b>Normal mode</b> (<b>+</b> button or <kbd>Ctrl</kbd>+<kbd>T</kbd>): banking, email, social networks, paperwork… Anything that needs to be fast and recognize you.</li>
+<li><b>Sombra mode</b> (mask button or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd>): sites you don't know, searches you don't want linked to you, reading without being tracked. The bar and tab turn purple so you always know where you are.</li>
+</ul>
+<p>The two modes never share cookies, cache or sessions. In Settings you can make Sombra start in Sombra mode.</p>
+</div></details>
+
+<details><summary>Does Sombra mode make me completely anonymous?</summary><div>
+<p>It protects you a lot: websites don't see your IP, each site gets its own Tor circuits, nothing is saved and attempts to identify your device (fingerprinting) are fooled. But no browser works miracles:</p>
+<ul>
+<li>If you log into a website, that website knows it's you.</li>
+<li>A website can tell the engine is Windows' WebView2 and not a well-known browser.</li>
+<li>For fingerprinting resistance, the official <a href="https://www.torproject.org/download/">Tor Browser</a> is still stronger. If your safety depends on it, use that.</li>
+</ul>
+</div></details>
+
+<details><summary>In Sombra mode some sites are slow or show lots of CAPTCHAs</summary><div>
+<p>That's normal with Tor: your connection makes three hops around the world before reaching the site, and some sites distrust connections coming from Tor. Try:</p>
+<ul>
+<li><b>New identity</b> (in the privacy panel: the shield on the right of the bar): changes circuit and IP.</li>
+<li><b>Change the exit country</b> in the bar's selector.</li>
+<li>If it's a trusted site you need to use, open it in a normal tab.</li>
+</ul>
+</div></details>
+
+<details><summary>How do I choose the country I appear to be in?</summary><div>
+<p>In a Sombra tab, use the country selector next to the shield in the bar (Germany, France, USA…). Websites will see an IP from that country. To check, click <b>Check my IP</b> in the shield panel.</p>
+</div></details>
+
+<h2>Websites and browsing</h2>
+
+<details><summary>A site won't load: what does the message mean?</summary><div>
+<p>Sombra tells you the real reason and what you can do:</p>
+<table>
+<tr><th scope="row">Doesn't exist</th><td>There's no website with that name. Check the spelling.</td></tr>
+<tr><th scope="row">Secure DNS</th><td>Your network blocks secure DNS (happens on some hotel or office Wi-Fi). Click <b>Turn off secure DNS and try again</b>.</td></tr>
+<tr><th scope="row">Not responding / slow</th><td>The site is down or very slow. Try later.</td></tr>
+<tr><th scope="row">No internet</th><td>Check your connection.</td></tr>
+<tr><th scope="row">Tor</th><td>In Sombra mode the site couldn't be reached through Tor. Click <b>New Tor identity and try again</b>.</td></tr>
+<tr><th scope="row">Local network</th><td>A site tried to reach devices in your home (router, printer…). Sombra blocks it.</td></tr>
+<tr><th scope="row">Unencrypted</th><td>The site has no secure version (https). Sombra warns you first and you can choose <b>Continue unencrypted</b> just for that site.</td></tr>
+</table>
+</div></details>
+
+<details><summary>How does it block ads? And on YouTube?</summary><div>
+<p>Sombra includes the EasyList, EasyPrivacy, EasyList Spanish and cookie-notice lists, and blocks ads and trackers before they download. On YouTube it removes ads from videos. If YouTube changes how it sends them, some may show up until the next Sombra version.</p>
+<p>If a site doesn't work properly without its ads, you can turn blocking off in the shield panel.</p>
+</div></details>
+
+<details><summary>What are the security levels?</summary><div>
+<p>Like in Tor Browser, in Settings → Security level:</p>
+<ul>
+<li><b>Standard</b>: everything works.</li>
+<li><b>Safer</b>: no JavaScript on unencrypted sites, slower but harder-to-attack JavaScript, no WebGL and no autoplaying videos.</li>
+<li><b>Safest</b>: no JavaScript on any site. Many sites won't work; you can allow it on a specific site from the shield panel.</li>
+</ul>
+</div></details>
+
+<details><summary>A site asks for my camera, microphone or location</summary><div>
+<p>In normal mode, Sombra asks you and remembers your answer for that site. You can change or remove it in Settings → Site permissions. In Sombra mode it's always denied, because it would reveal who you are.</p>
+</div></details>
+
+<details><summary>I click an email or phone link and Sombra asks me</summary><div>
+<p>"Contact us" links (<code>mailto:</code>) and phone links (<code>tel:</code>) open another program on your device, so Sombra asks first. If you accept, your email or calling app opens. In Sombra mode it warns you that program doesn't use Tor.</p>
+</div></details>
+
+<details><summary>Keyboard shortcuts</summary><div>
+<table>
+<tr><th scope="row"><kbd>Ctrl</kbd>+<kbd>T</kbd></th><td>New tab (normal mode)</td></tr>
+<tr><th scope="row"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd></th><td>New Sombra-mode tab</td></tr>
+<tr><th scope="row"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd></th><td>Reopen the last closed tab</td></tr>
+<tr><th scope="row"><kbd>Ctrl</kbd>+<kbd>W</kbd> or <kbd>Ctrl</kbd>+<kbd>F4</kbd></th><td>Close the tab</td></tr>
+<tr><th scope="row"><kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd></th><td>Next / previous tab</td></tr>
+<tr><th scope="row"><kbd>Ctrl</kbd>+<kbd>L</kbd>, <kbd>Alt</kbd>+<kbd>D</kbd> or <kbd>F6</kbd></th><td>Go to the address bar</td></tr>
+<tr><th scope="row"><kbd>F5</kbd> or <kbd>Ctrl</kbd>+<kbd>R</kbd></th><td>Reload</td></tr>
+<tr><th scope="row"><kbd>Alt</kbd>+<kbd>Home</kbd></th><td>Home page</td></tr>
+<tr><th scope="row"><kbd>Ctrl</kbd>+<kbd>H</kbd></th><td>History</td></tr>
+<tr><th scope="row"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Del</kbd></th><td>Cleaner</td></tr>
+<tr><th scope="row"><kbd>F1</kbd></th><td>This help</td></tr>
+</table>
+</div></details>
+
+<h2>Passwords, bookmarks and data</h2>
+
+<details><summary>How does the password manager work?</summary><div>
+<p>Click the key in the bar. The first time you create a <b>master password</b> and Sombra gives you <b>12 words</b> to recover it: write them down on paper and keep them safe.</p>
+<p>Passwords are stored encrypted on your device (XChaCha20-Poly1305 and Argon2id), never in the cloud. When you log into a site, Sombra asks whether to save it, and the key fills it in only when you click it. It has a password generator and auto-lock. AIs never see your passwords.</p>
+</div></details>
+
+<details><summary>I forgot my master password</summary><div>
+<p>On the unlock screen click <b>I forgot the password</b> and type your 12 words (accents and capitals don't matter). You'll be able to set a new password.</p>
+<p>If you've lost the password <b>and</b> the 12 words, there's no way to recover the saved passwords: that way nobody else can get in either, not even us.</p>
+</div></details>
+
+<details><summary>How do I bring my bookmarks and passwords from Chrome or Edge?</summary><div>
+<p>In <b>Settings → Import from another browser</b>:</p>
+<ul>
+<li><b>Bookmarks</b>: Sombra finds Chrome, Edge, Brave, Vivaldi and Chromium on your device, profile by profile. Click <b>Import bookmarks</b>. Those on their bar go to Sombra's bar; those in folders show up when you type in the address bar.</li>
+<li><b>Passwords</b>: Chrome and Edge encrypt them so no other program can read them, so you need to export them first:
+<ul>
+<li>Chrome: <code>chrome://password-manager/settings</code> → Export passwords.</li>
+<li>Edge: <code>edge://wallet/passwords</code> → ··· → Export passwords.</li>
+</ul>
+Unlock your Sombra vault, click <b>Choose the CSV file…</b> and pick that file. Passwords you already had in Sombra aren't touched. <b>Then delete the CSV file</b>: it stores your passwords unencrypted.</li>
+</ul>
+</div></details>
+
+<details><summary>What does Sombra store and how do I delete it?</summary><div>
+<p>In normal mode: history, open tabs, bookmarks, settings, site permissions, cookies and cache, all on your device. In Sombra mode: nothing.</p>
+<p>To delete it, use the <b>Cleaner</b> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Del</kbd>) or choose not to save history in Settings → History. More details in the <a href="https://github.com/frankeshb-sudo/sombra/blob/main/PRIVACY.md">privacy policy</a>.</p>
+</div></details>
+
+<h2>Spanish e-government and AI</h2>
+
+<details><summary>Can I use my digital certificate and AutoFirma?</summary><div>
+<p>Yes, in a <b>normal tab</b>, for Spain's Tax Agency, Social Security, DGT and other government sites:</p>
+<ul>
+<li><b>Certificate</b>: if it's not in Windows yet, import it in Settings → <b>My certificates</b> (you type the file's password in the Windows window). When a site asks for it, Windows lets you choose it.</li>
+<li><b>AutoFirma</b>: install it from the <a href="https://firmaelectronica.gob.es/Home/Descargas.html">official website</a>. Sombra opens it when the site asks.</li>
+</ul>
+<p>In <b>Sombra mode</b> the certificate and AutoFirma are never used, because they would reveal who you are: Sombra offers to open the site in a normal tab.</p>
+</div></details>
+
+<details><summary>How do I let an AI browse for me? Is it safe?</summary><div>
+<p>Open the privacy panel (the shield on the right of the bar) and turn on <b>Allow an AI to use Sombra</b>. Then add Sombra's MCP server to your AI (Claude, ChatGPT, a local AI…); instructions are in the <a href="https://github.com/frankeshb-sudo/sombra#usarlo-con-una-ia-mcp">README</a>.</p>
+<p>It's off by default and only listens on your own device. The first time an AI connects, Sombra asks for your permission, and again before submitting any form. AIs never see your passwords or solve CAPTCHAs, and the <b>Disconnect AI</b> button disconnects it instantly.</p>
+</div></details>
+
+<h2>Other</h2>
+
+<details><summary>How do I uninstall Sombra?</summary><div>
+<p>Windows Settings → Apps → Installed apps → Sombra → Uninstall. To delete your data too, remove the <code>%LOCALAPPDATA%\Sombra</code> folder (save your passwords first if you'll need them).</p>
+</div></details>
+
+<details><summary>I found a bug or have an idea</summary><div>
+<p>Tell us on <a href="https://github.com/frankeshb-sudo/sombra/issues">GitHub</a> (you need a free account). Say what you were doing, what you expected and what happened. Never include passwords or personal data.</p>
+</div></details>
+
+<footer>
+Sombra is free software (GPL-3.0-or-later). <a href="https://github.com/frankeshb-sudo/sombra">Source code</a> · <a href="https://github.com/frankeshb-sudo/sombra/blob/main/PRIVACY.md">Privacy</a>
+</footer>
+</div>
+<script src="../buscar.js"></script>
+</body>
+</html>

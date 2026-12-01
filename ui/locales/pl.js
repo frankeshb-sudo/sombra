@@ -214,4 +214,7 @@ I18N.pl = {
   ap_phone: "{host} chce otworzyć Twoją aplikację do połączeń, aby zadzwonić pod {to}. Otworzyć?",
   ap_mailSombra: "{host} chce otworzyć Twój program pocztowy, aby napisać do {to}. Jesteś w trybie Sombra: ten program nie korzysta z Tor, a e-mail wyjdzie z Twojego konta. Otworzyć?",
   ap_phoneSombra: "{host} chce otworzyć Twoją aplikację do połączeń, aby zadzwonić pod {to}. Jesteś w trybie Sombra: połączenie nie idzie przez Tor i pokaże Twój numer. Otworzyć?",
+  helpTitle: "Pomoc",
+  helpNote: "Odpowiedzi na najczęstsze pytania o Sombrę. Także klawiszem F1.",
+  helpOpen: "Otwórz pomoc",
 };

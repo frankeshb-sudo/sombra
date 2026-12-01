@@ -1188,6 +1188,7 @@ pub fn shortcut(k: Key, ctrl: bool, shift: bool, alt: bool) -> Option<&'static s
         (Tab, true, false, false) => "next-tab",
         (Tab, true, true, false) => "prev-tab",
         (Delete, true, true, false) => "clean",
+        (F(1), false, false, false) => "help",
         _ => return None,
     })
 }
@@ -1886,6 +1887,8 @@ fn linux_hooks(wv: webkit2gtk::WebView, sh: Arc<Shared>, app: AppHandle, id: u32
             Key::Home
         } else if kv == K::Delete {
             Key::Delete
+        } else if kv == K::F1 {
+            Key::F(1)
         } else if kv == K::F4 {
             Key::F(4)
         } else if kv == K::F5 {

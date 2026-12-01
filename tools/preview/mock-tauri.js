@@ -42,6 +42,7 @@
     get_history: ({ query }) => ({ items: history.filter(h => !query || (h.url + h.title).toLowerCase().includes(query.toLowerCase())), total: history.length }),
     set_settings: ({ patch }) => { Object.assign(state.settings, patch); return state.settings; },
     activate_tab: ({ id }) => { state.active = id; },
+    new_tab: (a) => { window.__lastNewTab = a; return 99; },
     import_sources: () => [{ id: 'Chrome:Default', browser: 'Chrome', profile: 'Ana', count: 143 }, { id: 'Edge:Default', browser: 'Edge', profile: 'Perfil 1', count: 0 }],
     import_bookmarks: () => ({ added: 140, total: 143 }),
     import_passwords: () => ({ added: 37, kept: 2, skipped: 4 }),

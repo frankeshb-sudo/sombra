@@ -214,4 +214,7 @@ I18N.de = {
   ap_phone: "{host} möchte deine Telefon-App öffnen, um {to} anzurufen. Öffnen?",
   ap_mailSombra: "{host} möchte dein E-Mail-Programm öffnen, um an {to} zu schreiben. Du bist im Sombra-Modus: Dieses Programm nutzt kein Tor und die E-Mail geht von deinem Konto aus. Öffnen?",
   ap_phoneSombra: "{host} möchte deine Telefon-App öffnen, um {to} anzurufen. Du bist im Sombra-Modus: Der Anruf läuft nicht über Tor und zeigt deine Nummer. Öffnen?",
+  helpTitle: "Hilfe",
+  helpNote: "Antworten auf die häufigsten Fragen zu Sombra. Auch mit der Taste F1.",
+  helpOpen: "Hilfe öffnen",
 };

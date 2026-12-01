@@ -214,4 +214,7 @@ I18N.zh = {
   ap_phone: "{host} 想打开你的通话程序拨打 {to}。要打开吗？",
   ap_mailSombra: "{host} 想打开你的邮件程序给 {to} 写信。你正处于 Sombra 模式：该程序不经过 Tor，邮件将从你的账户发出。要打开吗？",
   ap_phoneSombra: "{host} 想打开你的通话程序拨打 {to}。你正处于 Sombra 模式：通话不经过 Tor，会显示你的号码。要打开吗？",
+  helpTitle: "帮助",
+  helpNote: "关于 Sombra 的常见问题解答。也可以按 F1 键。",
+  helpOpen: "打开帮助",
 };

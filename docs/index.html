@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ayuda de Sombra</title>
+<meta name="description" content="Preguntas frecuentes de Sombra, el navegador ligero y privado con Tor integrado.">
+<link rel="stylesheet" href="estilo.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%238b74e8' d='M15.5 4.5a8 8 0 1 0 4 11.5 7 7 0 0 1-4-11.5z'/%3E%3C/svg%3E">
+</head>
+<body>
+<a class="lang" href="en/" hreflang="en">English</a>
+<div class="wrap">
+<header>
+  <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path fill="#8b74e8" d="M15.5 4.5a8 8 0 1 0 4 11.5 7 7 0 0 1-4-11.5z"/></svg>
+  <h1>Ayuda de Sombra</h1>
+  <p>Sombra es un navegador ligero y privado, gratis y de código abierto: sin publicidad, sin telemetría y con Tor integrado.</p>
+  <div class="actions">
+    <a class="btn" href="https://github.com/frankeshb-sudo/sombra/releases/latest">Descargar Sombra</a>
+    <a class="btn ghost" href="https://github.com/frankeshb-sudo/sombra/issues">Avisar de un fallo</a>
+  </div>
+</header>
+
+<input id="buscar" type="search" placeholder="Busca tu duda (por ejemplo: contraseñas, AutoFirma, lento…)" aria-label="Buscar en la ayuda">
+<p id="estado" class="nota" role="status" aria-live="polite" data-n="{n} preguntas encontradas"></p>
+<p id="nada">No hay ninguna pregunta con esas palabras. Prueba con otras o <a href="https://github.com/frankeshb-sudo/sombra/issues">pregúntanos</a>.</p>
+
+<h2>Empezar</h2>
+
+<details><summary>¿Qué es Sombra?</summary><div>
+<p>Un navegador para Windows (y pronto Linux y Android) pensado para que nadie te siga por internet. Tiene dos modos que nunca comparten nada entre sí:</p>
+<ul>
+<li><b>Modo normal</b>: para el día a día. Conexión directa y rápida, sin anuncios ni rastreadores, siempre cifrada (https). Guarda tus sesiones, favoritos e historial en tu equipo.</li>
+<li><b>Modo Sombra</b> (la pestaña morada): todo va por la red <a href="https://www.torproject.org/es/">Tor</a>, las webs no ven tu dirección IP y no se guarda nada al cerrar.</li>
+</ul>
+<p>Además trae un gestor de contraseñas cifrado, protección contra la huella digital, 13 idiomas y una forma segura de que una IA navegue por ti.</p>
+</div></details>
+
+<details><summary>¿Es gratis? ¿Tiene publicidad o me espía?</summary><div>
+<p>Es gratis y de código abierto (licencia GPL-3.0): cualquiera puede ver cómo está hecho en <a href="https://github.com/frankeshb-sudo/sombra">GitHub</a>. No muestra publicidad, no tiene telemetría y no envía nada a nadie salvo lo que tú le pides al navegar. Detalles en la <a href="https://github.com/frankeshb-sudo/sombra/blob/main/PRIVACY.md">política de privacidad</a>.</p>
+</div></details>
+
+<details><summary>¿Cómo lo instalo en Windows?</summary><div>
+<ol>
+<li>Descarga el instalador (<code>Sombra_…_x64-setup.exe</code>) desde la <a href="https://github.com/frankeshb-sudo/sombra/releases/latest">página de descargas</a>.</li>
+<li>Ábrelo con doble clic. No pide permisos de administrador: se instala solo para tu usuario.</li>
+</ol>
+<p>Está previsto publicarlo también en la <b>Microsoft Store</b>, que lo instalará y lo actualizará sola.</p>
+<p>Funciona en Windows 10 y 11. En Windows 7, 8 y 8.1 no es posible: Microsoft ya no da soporte en ellos al motor que muestra las páginas (WebView2).</p>
+</div></details>
+
+<details><summary>Windows dice «Windows protegió su PC» o «Control inteligente de aplicaciones bloqueó…»</summary><div>
+<p>Pasa porque el instalador todavía no está firmado con un certificado (cuestan dinero cada año). El código completo está en GitHub para que cualquiera pueda revisarlo.</p>
+<ul>
+<li><b>«Windows protegió su PC»</b> (pantalla azul): pulsa <b>Más información</b> y luego <b>Ejecutar de todas formas</b>.</li>
+<li><b>«Control inteligente de aplicaciones bloqueó…»</b>: este aviso no se puede saltar. Instálalo desde la Microsoft Store (cuando esté publicado, irá firmado por Microsoft) o, si lo decides tú, desactiva el Control inteligente de aplicaciones en Seguridad de Windows → Control de aplicaciones y navegador. Ten en cuenta que entonces Windows deja pasar cualquier programa sin firma.</li>
+</ul>
+</div></details>
+
+<details><summary>¿Funciona en Linux, Mac, Android o iPhone?</summary><div>
+<p>Ahora mismo, en Windows 10 y 11. Después llegarán Linux (Ubuntu, Linux Mint, Debian, Fedora…) y Android. Mac e iPhone no están previstos por ahora.</p>
+</div></details>
+
+<h2>Modo normal y modo Sombra</h2>
+
+<details><summary>¿Cuándo uso cada modo?</summary><div>
+<ul>
+<li><b>Modo normal</b> (botón <b>+</b> o <kbd>Ctrl</kbd>+<kbd>T</kbd>): bancos, correo, redes sociales, trámites… Todo lo que hace falta que funcione rápido y te reconozca.</li>
+<li><b>Modo Sombra</b> (botón de la máscara o <kbd>Ctrl</kbd>+<kbd>Mayús</kbd>+<kbd>N</kbd>): webs que no conoces, búsquedas que no quieres que se asocien contigo, leer sin que te sigan. La barra y la pestaña se ponen moradas para que siempre sepas dónde estás.</li>
+</ul>
+<p>Los dos modos nunca comparten cookies, caché ni sesiones. En Ajustes puedes hacer que Sombra arranque directamente en modo Sombra.</p>
+</div></details>
+
+<details><summary>¿El modo Sombra me hace totalmente anónimo?</summary><div>
+<p>Te protege mucho: las webs no ven tu IP, cada web usa sus propios circuitos de Tor, no se guarda nada y se engañan los intentos de identificar tu equipo (huella digital). Pero ningún navegador hace milagros:</p>
+<ul>
+<li>Si inicias sesión en una web, esa web sabe que eres tú.</li>
+<li>Una web puede notar que el motor es el de Windows (WebView2) y no un navegador conocido.</li>
+<li>Contra la huella digital, el <a href="https://www.torproject.org/es/download/">Tor Browser oficial</a> sigue siendo más fuerte. Si tu seguridad depende de ello, úsalo.</li>
+</ul>
+</div></details>
+
+<details><summary>En modo Sombra algunas webs van lentas o me piden muchos CAPTCHAs</summary><div>
+<p>Es normal con Tor: tu conexión da tres saltos por el mundo antes de llegar a la web, y algunas webs desconfían de las conexiones que salen de Tor. Prueba:</p>
+<ul>
+<li><b>Nueva identidad</b> (en el panel de privacidad: el escudo de la derecha de la barra): cambia de circuito y de IP.</li>
+<li><b>Cambiar el país de salida</b> en el selector de la barra.</li>
+<li>Si es una web de confianza que tienes que usar, ábrela en una pestaña normal.</li>
+</ul>
+</div></details>
+
+<details><summary>¿Cómo elijo el país por el que salgo?</summary><div>
+<p>En una pestaña Sombra, usa el selector de país que hay junto al escudo de la barra (Alemania, Francia, EE. UU…). Las webs verán una IP de ese país. Para comprobarlo, en el panel del escudo pulsa <b>Comprobar mi IP</b>.</p>
+</div></details>
+
+<h2>Webs y navegación</h2>
+
+<details><summary>Una web no carga: ¿qué significa el mensaje?</summary><div>
+<p>Sombra te dice el motivo real y qué puedes hacer:</p>
+<table>
+<tr><th scope="row">No existe</th><td>No hay ninguna web con ese nombre. Revisa que esté bien escrito.</td></tr>
+<tr><th scope="row">DNS seguro</th><td>Tu red bloquea el DNS seguro (pasa en algunos wifis de hoteles o empresas). Pulsa <b>Desactivar el DNS seguro y reintentar</b>.</td></tr>
+<tr><th scope="row">No contesta / tarda</th><td>La web está caída o va muy lenta. Prueba más tarde.</td></tr>
+<tr><th scope="row">Sin internet</th><td>Revisa tu conexión.</td></tr>
+<tr><th scope="row">Tor</th><td>En modo Sombra no se ha podido llegar por Tor. Pulsa <b>Nueva identidad de Tor y reintentar</b>.</td></tr>
+<tr><th scope="row">Red local</th><td>Una web ha intentado entrar en los aparatos de tu casa (router, impresora…). Sombra lo bloquea.</td></tr>
+<tr><th scope="row">Sin cifrar</th><td>La web no tiene versión segura (https). Sombra te avisa antes y puedes elegir <b>Continuar sin cifrar</b> solo para esa web.</td></tr>
+</table>
+</div></details>
+
+<details><summary>¿Cómo bloquea los anuncios? ¿Y en YouTube?</summary><div>
+<p>Sombra trae las listas EasyList, EasyPrivacy, EasyList España y la de avisos de cookies, y bloquea los anuncios y rastreadores antes de que se descarguen. En YouTube quita los anuncios de los vídeos. Si YouTube cambia su forma de mandarlos, puede que vuelva a salir alguno hasta la siguiente versión de Sombra.</p>
+<p>Si una web no funciona bien sin sus anuncios, puedes desactivar el bloqueo en el panel del escudo.</p>
+</div></details>
+
+<details><summary>¿Qué son los niveles de seguridad?</summary><div>
+<p>Como en Tor Browser, en Ajustes → Nivel de seguridad:</p>
+<ul>
+<li><b>Normal</b>: todo funciona.</li>
+<li><b>Más seguro</b>: sin JavaScript en webs sin cifrar, JavaScript más lento pero más difícil de atacar, sin WebGL ni vídeos que se reproducen solos.</li>
+<li><b>El más seguro</b>: sin JavaScript en ninguna web. Muchas webs no funcionarán; puedes permitirlo en una web concreta desde el panel del escudo.</li>
+</ul>
+</div></details>
+
+<details><summary>Una web pide la cámara, el micrófono o mi ubicación</summary><div>
+<p>En modo normal, Sombra te pregunta y recuerda tu respuesta para esa web. Puedes cambiarla o borrarla en Ajustes → Permisos de las webs. En modo Sombra se deniega siempre, porque diría quién eres.</p>
+</div></details>
+
+<details><summary>Pulso un enlace de correo o teléfono y Sombra me pregunta</summary><div>
+<p>Los enlaces «escríbenos» (<code>mailto:</code>) y de teléfono (<code>tel:</code>) abren otro programa de tu equipo, así que Sombra pregunta antes. Si aceptas, se abre tu programa de correo o de llamadas. En modo Sombra te avisa de que ese programa no va por Tor.</p>
+</div></details>
+
+<details><summary>Atajos de teclado</summary><div>
+<table>
+<tr><th scope="row"><kbd>Ctrl</kbd>+<kbd>T</kbd></th><td>Pestaña nueva (modo normal)</td></tr>
+<tr><th scope="row"><kbd>Ctrl</kbd>+<kbd>Mayús</kbd>+<kbd>N</kbd></th><td>Pestaña nueva en modo Sombra</td></tr>
+<tr><th scope="row"><kbd>Ctrl</kbd>+<kbd>Mayús</kbd>+<kbd>T</kbd></th><td>Reabrir la última pestaña cerrada</td></tr>
+<tr><th scope="row"><kbd>Ctrl</kbd>+<kbd>W</kbd> o <kbd>Ctrl</kbd>+<kbd>F4</kbd></th><td>Cerrar la pestaña</td></tr>
+<tr><th scope="row"><kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Mayús</kbd>+<kbd>Tab</kbd></th><td>Pestaña siguiente / anterior</td></tr>
+<tr><th scope="row"><kbd>Ctrl</kbd>+<kbd>L</kbd>, <kbd>Alt</kbd>+<kbd>D</kbd> o <kbd>F6</kbd></th><td>Ir a la barra de direcciones</td></tr>
+<tr><th scope="row"><kbd>F5</kbd> o <kbd>Ctrl</kbd>+<kbd>R</kbd></th><td>Recargar</td></tr>
+<tr><th scope="row"><kbd>Alt</kbd>+<kbd>Inicio</kbd></th><td>Página de inicio</td></tr>
+<tr><th scope="row"><kbd>Ctrl</kbd>+<kbd>H</kbd></th><td>Historial</td></tr>
+<tr><th scope="row"><kbd>Ctrl</kbd>+<kbd>Mayús</kbd>+<kbd>Supr</kbd></th><td>Limpiador</td></tr>
+<tr><th scope="row"><kbd>F1</kbd></th><td>Esta ayuda</td></tr>
+</table>
+</div></details>
+
+<h2>Contraseñas, favoritos y datos</h2>
+
+<details><summary>¿Cómo funciona el gestor de contraseñas?</summary><div>
+<p>Pulsa la llave de la barra. La primera vez creas una <b>contraseña maestra</b> y Sombra te da <b>12 palabras</b> para recuperarla: apúntalas en papel y guárdalas bien.</p>
+<p>Las contraseñas se guardan cifradas en tu equipo (XChaCha20-Poly1305 y Argon2id), nunca en la nube. Al entrar en una web, Sombra pregunta si quieres guardarla, y la llave las rellena solo cuando tú la pulsas. Trae generador de contraseñas y bloqueo automático. Las IAs nunca ven tus contraseñas.</p>
+</div></details>
+
+<details><summary>He olvidado la contraseña maestra</summary><div>
+<p>En la pantalla de desbloqueo pulsa <b>He olvidado la contraseña</b> y escribe tus 12 palabras (da igual las tildes y las mayúsculas). Podrás poner una contraseña nueva.</p>
+<p>Si has perdido la contraseña <b>y</b> las 12 palabras, no hay forma de recuperar las contraseñas guardadas: así nadie más puede entrar en ellas, tampoco nosotros.</p>
+</div></details>
+
+<details><summary>¿Cómo traigo mis favoritos y contraseñas de Chrome o Edge?</summary><div>
+<p>En <b>Ajustes → Importar de otro navegador</b>:</p>
+<ul>
+<li><b>Favoritos</b>: Sombra encuentra solo Chrome, Edge, Brave, Vivaldi y Chromium de tu equipo, perfil por perfil. Pulsa <b>Importar favoritos</b>. Los de su barra van a la barra de Sombra; los de carpetas aparecen al escribir en la barra de direcciones.</li>
+<li><b>Contraseñas</b>: Chrome y Edge las cifran para que ningún otro programa pueda leerlas, así que primero hay que exportarlas:
+<ul>
+<li>Chrome: <code>chrome://password-manager/settings</code> → Exportar contraseñas.</li>
+<li>Edge: <code>edge://wallet/passwords</code> → ··· → Exportar contraseñas.</li>
+</ul>
+Abre tu bóveda de Sombra, pulsa <b>Elegir el archivo CSV…</b> y elige ese archivo. Las que ya tenías guardadas en Sombra no se tocan. <b>Después borra el archivo CSV</b>: guarda tus contraseñas sin cifrar.</li>
+</ul>
+</div></details>
+
+<details><summary>¿Qué guarda Sombra y cómo lo borro?</summary><div>
+<p>En modo normal: historial, pestañas abiertas, favoritos, ajustes, permisos de las webs, cookies y caché, todo en tu equipo. En modo Sombra: nada.</p>
+<p>Para borrarlo, usa el <b>Limpiador</b> (<kbd>Ctrl</kbd>+<kbd>Mayús</kbd>+<kbd>Supr</kbd>) o elige en Ajustes → Historial que no se guarde. Más detalles en la <a href="https://github.com/frankeshb-sudo/sombra/blob/main/PRIVACY.md">política de privacidad</a>.</p>
+</div></details>
+
+<h2>Trámites e IA</h2>
+
+<details><summary>¿Puedo usar mi certificado digital y AutoFirma?</summary><div>
+<p>Sí, en una <b>pestaña normal</b>, para la Agencia Tributaria, la Seguridad Social, la DGT y demás webs de la administración:</p>
+<ul>
+<li><b>Certificado</b>: si no lo tienes en Windows, impórtalo en Ajustes → <b>Mis certificados</b> (la contraseña del archivo la escribes tú en la ventana de Windows). Cuando una web lo pida, Windows te dejará elegirlo.</li>
+<li><b>AutoFirma</b>: instálala desde la <a href="https://firmaelectronica.gob.es/Home/Descargas.html">web oficial</a>. Sombra la abre cuando la web lo pide.</li>
+</ul>
+<p>En <b>modo Sombra</b> no se usa nunca el certificado ni AutoFirma, porque dirían quién eres: Sombra te ofrece abrir la web en una pestaña normal.</p>
+</div></details>
+
+<details><summary>¿Cómo dejo que una IA navegue por mí? ¿Es seguro?</summary><div>
+<p>Abre el panel de privacidad (el escudo de la derecha de la barra) y activa <b>Permitir que una IA use Sombra</b>. Después añade el servidor MCP de Sombra a tu IA (Claude, ChatGPT, una IA local…); las instrucciones están en el <a href="https://github.com/frankeshb-sudo/sombra#usarlo-con-una-ia-mcp">README</a>.</p>
+<p>Está apagado por defecto y solo escucha en tu propio equipo. La primera vez que una IA se conecta, Sombra te pide permiso; también antes de enviar cualquier formulario. Las IAs nunca ven tus contraseñas ni resuelven CAPTCHAs, y el botón <b>Cortar IA</b> la desconecta al momento.</p>
+</div></details>
+
+<h2>Otros</h2>
+
+<details><summary>¿Cómo desinstalo Sombra?</summary><div>
+<p>Configuración de Windows → Aplicaciones → Aplicaciones instaladas → Sombra → Desinstalar. Si quieres borrar también tus datos, elimina la carpeta <code>%LOCALAPPDATA%\Sombra</code> (antes guarda tus contraseñas si las vas a necesitar).</p>
+</div></details>
+
+<details><summary>He encontrado un fallo o tengo una idea</summary><div>
+<p>Cuéntanoslo en <a href="https://github.com/frankeshb-sudo/sombra/issues">GitHub</a> (necesitas una cuenta gratuita). Di qué estabas haciendo, qué esperabas y qué ha pasado. No pongas nunca contraseñas ni datos personales.</p>
+</div></details>
+
+<footer>
+Sombra es software libre (GPL-3.0-or-later). <a href="https://github.com/frankeshb-sudo/sombra">Código fuente</a> · <a href="https://github.com/frankeshb-sudo/sombra/blob/main/PRIVACY.md">Privacidad</a>
+</footer>
+</div>
+<script src="buscar.js"></script>
+</body>
+</html>
