@@ -210,4 +210,8 @@ I18N.zh = {
   importNotFound: "该浏览器已不在本机上。",
   importBadCsv: "该文件不像是密码导出文件（缺少 url、username 和 password 列）。",
   importTooBig: "文件太大。",
+  ap_mail: "{host} 想打开你的邮件程序给 {to} 写信。要打开吗？",
+  ap_phone: "{host} 想打开你的通话程序拨打 {to}。要打开吗？",
+  ap_mailSombra: "{host} 想打开你的邮件程序给 {to} 写信。你正处于 Sombra 模式：该程序不经过 Tor，邮件将从你的账户发出。要打开吗？",
+  ap_phoneSombra: "{host} 想打开你的通话程序拨打 {to}。你正处于 Sombra 模式：通话不经过 Tor，会显示你的号码。要打开吗？",
 };

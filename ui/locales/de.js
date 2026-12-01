@@ -210,4 +210,8 @@ I18N.de = {
   importNotFound: "Dieser Browser ist nicht mehr auf diesem Computer.",
   importBadCsv: "Diese Datei sieht nicht wie ein Passwort-Export aus (die Spalten url, username und password fehlen).",
   importTooBig: "Die Datei ist zu groß.",
+  ap_mail: "{host} möchte dein E-Mail-Programm öffnen, um an {to} zu schreiben. Öffnen?",
+  ap_phone: "{host} möchte deine Telefon-App öffnen, um {to} anzurufen. Öffnen?",
+  ap_mailSombra: "{host} möchte dein E-Mail-Programm öffnen, um an {to} zu schreiben. Du bist im Sombra-Modus: Dieses Programm nutzt kein Tor und die E-Mail geht von deinem Konto aus. Öffnen?",
+  ap_phoneSombra: "{host} möchte deine Telefon-App öffnen, um {to} anzurufen. Du bist im Sombra-Modus: Der Anruf läuft nicht über Tor und zeigt deine Nummer. Öffnen?",
 };

@@ -210,4 +210,8 @@ I18N.nl = {
   importNotFound: "Die browser staat niet meer op deze computer.",
   importBadCsv: "Dat bestand lijkt geen wachtwoordexport (de kolommen url, username en password ontbreken).",
   importTooBig: "Het bestand is te groot.",
+  ap_mail: "{host} wil je e-mailprogramma openen om te schrijven naar {to}. Openen?",
+  ap_phone: "{host} wil je bel-app openen om {to} te bellen. Openen?",
+  ap_mailSombra: "{host} wil je e-mailprogramma openen om te schrijven naar {to}. Je bent in Sombra-modus: dat programma gebruikt geen Tor en de e-mail gaat vanaf je eigen account. Openen?",
+  ap_phoneSombra: "{host} wil je bel-app openen om {to} te bellen. Je bent in Sombra-modus: het gesprek gaat niet via Tor en toont je nummer. Openen?",
 };

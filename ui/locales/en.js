@@ -210,4 +210,8 @@ I18N.en = {
   importNotFound: "That browser is no longer on this computer.",
   importBadCsv: "That file doesn't look like a password export (the url, username and password columns are missing).",
   importTooBig: "The file is too large.",
+  ap_mail: "{host} wants to open your email app to write to {to}. Open it?",
+  ap_phone: "{host} wants to open your calling app to call {to}. Open it?",
+  ap_mailSombra: "{host} wants to open your email app to write to {to}. You're in Sombra mode: that app doesn't use Tor and the email will go out from your account. Open it?",
+  ap_phoneSombra: "{host} wants to open your calling app to call {to}. You're in Sombra mode: the call doesn't go through Tor and will show your number. Open it?",
 };

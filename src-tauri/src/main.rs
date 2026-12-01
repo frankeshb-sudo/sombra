@@ -988,7 +988,7 @@ fn main() {
 
             #[cfg(debug_assertions)]
             if ["SOMBRA_SELFTEST", "SOMBRA_AUDIT"].iter().any(|v| std::env::var(v).is_ok())
-                || std::env::var("SOMBRA_SECTEST").is_ok_and(|v| !["modos", "afirma", "reabrir", "descargas", "cookies", "sesion", "iconos", "menu", "medir", "permisos", "errores", "ventana"].contains(&v.as_str()))
+                || std::env::var("SOMBRA_SECTEST").is_ok_and(|v| !["modos", "afirma", "reabrir", "descargas", "cookies", "sesion", "iconos", "menu", "medir", "permisos", "errores", "ventana", "contacto"].contains(&v.as_str()))
             {
                 sh.settings.lock().default_private = true;
             }
@@ -1204,6 +1204,46 @@ fn main() {
                     log::warn!("SECTEST permisos 5 modo Sombra: sin preguntar={} web: {}", sh2.pending_approvals().is_empty(), leer(app2.clone(), p).await);
                     sh2.remove_site_perm("https://www.wikipedia.org", None);
                     log::warn!("SECTEST permisos fin");
+                });
+            }
+
+            // Solo en pruebas (SOMBRA_SECTEST=contacto): enlaces mailto: y tel: preguntan antes.
+            #[cfg(debug_assertions)]
+            if std::env::var("SOMBRA_SECTEST").as_deref() == Ok("contacto") {
+                let (app2, sh2) = (handle.clone(), sh.clone());
+                tauri::async_runtime::spawn(async move {
+                    use tauri::Listener;
+                    let seen = Arc::new(parking_lot::Mutex::new(Vec::<String>::new()));
+                    let seen2 = seen.clone();
+                    app2.listen_any("approval", move |e| seen2.lock().push(e.payload().to_string()));
+                    tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+                    let prueba = |sh: Arc<Shared>, app: AppHandle, id: u32, js: &'static str, n: u32| async move {
+                        let _ = tabs::eval_tab(&app, id, js.into()).await;
+                        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                        let pend = sh.pending_approvals();
+                        // Se contesta "no": la prueba no abre ningún programa.
+                        for p in &pend {
+                            sh.resolve_approval(*p, false);
+                        }
+                        log::warn!("SECTEST contacto {n}: preguntas pendientes={}", pend.len());
+                    };
+                    let a = tabs::new_tab_mode(&app2, &sh2, Some("https://www.wikipedia.org/".into()), false).await.unwrap_or(0);
+                    tabs::wait_loaded(&sh2, a, 60).await;
+                    prueba(sh2.clone(), app2.clone(), a, "location.href = 'mailto:ana@ejemplo.com?subject=hola&body=texto'", 1).await;
+                    prueba(sh2.clone(), app2.clone(), a, "location.href = 'tel:+34600111222'", 2).await;
+                    // Muchas seguidas: una sola pregunta a la vez.
+                    prueba(sh2.clone(), app2.clone(), a, "for (let i = 0; i < 5; i++) location.href = 'mailto:x' + i + '@ejemplo.com'", 3).await;
+                    sh2.tor.ensure_started();
+                    while !sh2.tor.is_ready() {
+                        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                    }
+                    let p = tabs::new_tab_mode(&app2, &sh2, Some("https://www.wikipedia.org/".into()), true).await.unwrap_or(0);
+                    tabs::wait_loaded(&sh2, p, 90).await;
+                    prueba(sh2.clone(), app2.clone(), p, "location.href = 'mailto:ana@ejemplo.com'", 4).await;
+                    for (i, s) in seen.lock().iter().enumerate() {
+                        log::warn!("SECTEST contacto aviso {}: {s}", i + 1);
+                    }
+                    log::warn!("SECTEST contacto fin");
                 });
             }
 
@@ -1502,7 +1542,7 @@ fn main() {
 
             // Solo en pruebas (SOMBRA_SECTEST=1): niveles de seguridad y anuncios de YouTube.
             #[cfg(debug_assertions)]
-            if std::env::var("SOMBRA_SECTEST").is_ok_and(|v| !["modos", "afirma", "reabrir", "descargas", "cookies", "sesion", "iconos", "menu", "medir", "permisos", "errores", "ventana"].contains(&v.as_str())) {
+            if std::env::var("SOMBRA_SECTEST").is_ok_and(|v| !["modos", "afirma", "reabrir", "descargas", "cookies", "sesion", "iconos", "menu", "medir", "permisos", "errores", "ventana", "contacto"].contains(&v.as_str())) {
                 let (app2, sh2) = (handle.clone(), sh.clone());
                 tauri::async_runtime::spawn(async move {
                     sh2.tor.ensure_started();

@@ -210,4 +210,8 @@ I18N.fr = {
   importNotFound: "Ce navigateur n'est plus sur cet ordinateur.",
   importBadCsv: "Ce fichier ne ressemble pas à un export de mots de passe (il manque les colonnes url, username et password).",
   importTooBig: "Le fichier est trop volumineux.",
+  ap_mail: "{host} veut ouvrir votre messagerie pour écrire à {to}. L'ouvrir ?",
+  ap_phone: "{host} veut ouvrir votre application d'appel pour appeler le {to}. L'ouvrir ?",
+  ap_mailSombra: "{host} veut ouvrir votre messagerie pour écrire à {to}. Vous êtes en mode Sombra : cette application ne passe pas par Tor et le courriel partira de votre compte. L'ouvrir ?",
+  ap_phoneSombra: "{host} veut ouvrir votre application d'appel pour appeler le {to}. Vous êtes en mode Sombra : l'appel ne passe pas par Tor et affichera votre numéro. L'ouvrir ?",
 };

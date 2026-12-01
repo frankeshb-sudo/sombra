@@ -210,4 +210,8 @@ I18N.pt = {
   importNotFound: "Esse navegador já não está neste computador.",
   importBadCsv: "Esse ficheiro não parece uma exportação de palavras-passe (faltam as colunas url, username e password).",
   importTooBig: "O ficheiro é demasiado grande.",
+  ap_mail: "{host} quer abrir o seu programa de e-mail para escrever a {to}. Abrir?",
+  ap_phone: "{host} quer abrir a sua app de chamadas para ligar para o {to}. Abrir?",
+  ap_mailSombra: "{host} quer abrir o seu programa de e-mail para escrever a {to}. Está no modo Sombra: esse programa não usa o Tor e o e-mail sairá da sua conta. Abrir?",
+  ap_phoneSombra: "{host} quer abrir a sua app de chamadas para ligar para o {to}. Está no modo Sombra: a chamada não passa pelo Tor e mostrará o seu número. Abrir?",
 };

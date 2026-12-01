@@ -612,6 +612,95 @@ fn open_afirma(sh: &Shared, id: u32, private: bool, u: &url::Url) -> bool {
     }
 }
 
+/// Enlaces de correo (mailto:) y de teléfono (tel:): se abren con el programa del sistema,
+/// pero antes se pregunta (una web podría abrir apps sin parar). En modo Sombra el aviso
+/// recuerda que ese programa no va por Tor.
+fn open_contact(sh: &Arc<Shared>, id: u32, private: bool, uri: &str) {
+    use std::collections::HashSet;
+    // Una sola pregunta a la vez por pestaña.
+    static ASKING: Mutex<Option<HashSet<u32>>> = Mutex::new(None);
+    if uri.len() > 4000 || uri.chars().any(|c| c.is_control()) {
+        return;
+    }
+    let lower = uri.to_ascii_lowercase();
+    let (app, rest) = if let Some(r) = lower.strip_prefix("mailto:").map(|_| &uri[7..]) {
+        ("mail", r)
+    } else if let Some(r) = lower.strip_prefix("tel:").map(|_| &uri[4..]) {
+        ("phone", r)
+    } else {
+        return;
+    };
+    if !ASKING.lock().get_or_insert_with(HashSet::new).insert(id) {
+        return;
+    }
+    // A quién (sin el asunto ni el texto), para el aviso.
+    let to: String = percent_decode(rest.split('?').next().unwrap_or("")).chars().filter(|c| !c.is_control()).take(80).collect();
+    // Correo: solo destinatario, copia visible (cc), asunto y texto. Fuera las copias ocultas
+    // (bcc) y los adjuntos (attach), que algunos programas aceptan sin que se vea.
+    let uri = if app == "mail" { mail_uri(rest) } else { uri.to_string() };
+    let host = host_of(&tab_url(sh, id));
+    let kind = if private { format!("{app}Sombra") } else { app.to_string() };
+    let sh2 = sh.clone();
+    tauri::async_runtime::spawn(async move {
+        let msg = format!("{host} quiere abrir otro programa ({app}): {to}");
+        let ok = sh2.ask_user(&kind, serde_json::json!({ "host": host, "to": if to.is_empty() { "—".into() } else { to } }), msg).await;
+        if let Some(s) = ASKING.lock().as_mut() {
+            s.remove(&id);
+        }
+        if ok {
+            launch_uri(&uri);
+        }
+    });
+}
+
+/// mailto: limpio, a partir de lo que va detrás de "mailto:".
+fn mail_uri(rest: &str) -> String {
+    let (addr, query) = rest.split_once('?').unwrap_or((rest, ""));
+    let keep: Vec<&str> = query
+        .split('&')
+        .filter(|kv| matches!(kv.split('=').next().unwrap_or("").to_ascii_lowercase().as_str(), "subject" | "body" | "cc"))
+        .collect();
+    if keep.is_empty() {
+        format!("mailto:{addr}")
+    } else {
+        format!("mailto:{addr}?{}", keep.join("&"))
+    }
+}
+
+/// Quita los %XX de una dirección (el "+" de un teléfono se queda como está).
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let hex = |c: u8| (c as char).to_digit(16);
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2])) {
+                out.push((h * 16 + l) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Abre una dirección (mailto:, tel:) con el programa que tenga el sistema para ella.
+fn launch_uri(uri: &str) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let _ = std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", uri]).creation_flags(CREATE_NO_WINDOW).spawn();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = std::process::Command::new("xdg-open").arg(uri).spawn();
+    }
+}
+
 /// Windows (WebView2): certificado digital y apps externas.
 /// - Modo Sombra: nunca se envía el certificado ni se abre ninguna app (dirían quién eres).
 /// - Modo normal: el motor te deja elegir el certificado (ventana de Windows); de las apps
@@ -990,6 +1079,9 @@ fn windows_hooks(pw: tauri::webview::PlatformWebview, sh: Arc<Shared>, id: u32, 
                         a.SetCancel(true)?;
                         if afirma {
                             notice_once(&sh, "afirmaSombra", tab_url(&sh, id));
+                        } else {
+                            // Correo y teléfono: Sombra pregunta y los abre (los demás, no).
+                            open_contact(&sh, id, private, &uri);
                         }
                     }
                     Ok(())
@@ -1462,6 +1554,10 @@ fn create_view(app: &AppHandle, sh: &Arc<Shared>, id: u32, url: url::Url) -> any
         .on_navigation(move |u| {
             if u.scheme() == "afirma" {
                 return open_afirma(&sh_nav, id, private, u);
+            }
+            if matches!(u.scheme(), "mailto" | "tel") {
+                open_contact(&sh_nav, id, private, u.as_str());
+                return false;
             }
             // La dirección de la pestaña NO se cambia aquí: este aviso llega también de los
             // recuadros de dentro de la página (anuncios, CAPTCHAs...), y la barra mostraba
@@ -2097,6 +2193,17 @@ pub async fn wait_loaded(sh: &Shared, id: u32, secs: u64) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn direcciones_de_contacto() {
+        use super::percent_decode;
+        assert_eq!(percent_decode("+34%20600%2011"), "+34 600 11");
+        assert_eq!(percent_decode("ana%40ejemplo.com"), "ana@ejemplo.com");
+        assert_eq!(percent_decode("roto%4"), "roto%4");
+        assert_eq!(percent_decode("%e2%82%ac"), "€");
+        assert_eq!(super::mail_uri("ana@x.com?subject=Hola&BCC=espia@y.com&attach=C:%5Cclave.txt&body=t&cc=b@x.com"), "mailto:ana@x.com?subject=Hola&body=t&cc=b@x.com");
+        assert_eq!(super::mail_uri("ana@x.com?bcc=z@y.com"), "mailto:ana@x.com");
+    }
+
     #[test]
     fn icono_en_base64() {
         assert_eq!(super::png_data_url(b"\x89PNG"), "data:image/png;base64,iVBORw==");
