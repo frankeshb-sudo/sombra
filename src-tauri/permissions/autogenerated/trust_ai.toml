@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-trust-ai"
+description = "Enables the trust_ai command without any pre-configured scope."
+commands.allow = ["trust_ai"]
+
+[[permission]]
+identifier = "deny-trust-ai"
+description = "Denies the trust_ai command without any pre-configured scope."
+commands.deny = ["trust_ai"]

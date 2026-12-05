@@ -244,6 +244,7 @@ function renderStatus() {
   const recent = c.client && (Date.now() / 1000 - c.client.time) < 30;
   if (c.enabled && c.client) info += '\n' + t('aiNow', { n: c.client.name, a: c.client.action });
   $('ai-info').textContent = info;
+  renderTrusted(c.trusted || []);
   $('ai-pill').classList.toggle('hidden', !(c.enabled && recent));
   if (c.client) $('ai-name').textContent = c.client.name;
 }
@@ -827,6 +828,30 @@ $('btn-checkip').onclick = () => { closePage(); invoke('new_tab', { url: 'https:
 $('t-block').onchange = (e) => invoke('set_blocking', { enabled: e.target.checked }).then(refresh);
 $('t-ai').onchange = (e) => invoke('set_control', { enabled: e.target.checked }).then(refresh).then(refreshLogs);
 $('btn-cut').onclick = () => invoke('cut_ai').then(refresh).then(refreshLogs);
+// IAs con «Permitir siempre»: se pueden quitar una a una (o todas con «Cortar IA»).
+function renderTrusted(list) {
+  const box = $('ai-trusted');
+  if (box.dataset.k === JSON.stringify(list)) return;
+  box.dataset.k = JSON.stringify(list);
+  box.textContent = '';
+  if (!list.length) return;
+  const p = document.createElement('p');
+  p.className = 'muted';
+  p.textContent = t('aiTrusted');
+  box.appendChild(p);
+  for (const name of list) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const n = document.createElement('span');
+    n.textContent = name;
+    const b = document.createElement('button');
+    b.className = 'ghost';
+    b.textContent = t('aiForget');
+    b.onclick = () => invoke('untrust_ai', { client: name }).then(refresh).then(refreshLogs);
+    row.append(n, ' ', b);
+    box.appendChild(row);
+  }
+}
 $('btn-clearlog').onclick = () => invoke('clear_logs').then(refreshLogs);
 $('btn-quickclean').onclick = () => { openPage('settings'); setTimeout(() => $('cleaner').scrollIntoView({ behavior: 'smooth' }), 50); };
 
@@ -1048,10 +1073,16 @@ listen('approval', (ev) => {
   const params = { ...(ev.payload.params || {}) };
   if (kind === 'perm') params.what = t('perm_' + params.perm);
   const msg = has('ap_' + kind) ? t('ap_' + kind, params) : message;
-  const a = showAlert('approval', msg, [
+  const botones = [
     [t('allow'), '', () => invoke('resolve_approval', { id, allow: true })],
     [t('deny'), 'no', () => invoke('resolve_approval', { id, allow: false })],
-  ]);
+  ];
+  // Una IA nueva: también «Permitir siempre» (no vuelve a preguntar al abrir Sombra; se quita en Ajustes).
+  if (kind === 'newAi' && params.client) {
+    botones.unshift([t('allowAlways'), '', () => invoke('trust_ai', { client: params.client })
+      .finally(() => invoke('resolve_approval', { id, allow: true })).then(refresh)]);
+  }
+  const a = showAlert('approval', msg, botones);
   approvalEls.set(id, a);
 });
 listen('approval-closed', (ev) => { const a = approvalEls.get(ev.payload); if (a) { a.remove(); approvalEls.delete(ev.payload); reportRect(); } });

@@ -113,10 +113,48 @@ pub fn stop(sh: &Shared) {
     sh.sec("ctlOff", json!({}), "Puerta de control para IAs desactivada".into());
 }
 
-/// Botón "Cortar IA": expulsa a todas las IAs y cambia el token.
+/// Nombre de IA limpio (el mismo filtro que la cabecera X-Sombra-Client).
+pub fn client_name(raw: &str) -> String {
+    raw.chars().filter(|c| c.is_alphanumeric() || " -_.()".contains(*c)).take(40).collect::<String>().trim().to_string()
+}
+
+/// «Permitir siempre»: esta IA ya no tendrá que pedir permiso al abrir Sombra.
+pub fn trust(sh: &Shared, raw: &str) {
+    let client = client_name(raw);
+    if client.is_empty() {
+        return;
+    }
+    {
+        let mut s = sh.settings.lock();
+        if !s.ai_trusted.contains(&client) {
+            s.ai_trusted.push(client.clone());
+        }
+    }
+    sh.save_settings();
+    sh.sec("aiTrusted", json!({ "client": client }), format!("«{client}» puede usar Sombra siempre, sin preguntar al abrirla"));
+}
+
+/// Quita el «Permitir siempre» de una IA (y su permiso de esta sesión: la próxima vez preguntará).
+pub fn untrust(sh: &Shared, raw: &str) {
+    let client = client_name(raw);
+    {
+        let mut s = sh.settings.lock();
+        s.ai_trusted.retain(|c| *c != client);
+        control().approved.lock().remove(&client);
+    }
+    sh.save_settings();
+    sh.sec("aiUntrusted", json!({ "client": client }), format!("«{client}» ya no puede usar Sombra sin preguntar"));
+}
+
+/// Botón "Cortar IA": expulsa a todas las IAs (también las de «Permitir siempre») y cambia el token.
 pub fn cut(sh: &Shared) {
     let ctl = control();
-    ctl.approved.lock().clear();
+    {
+        let mut s = sh.settings.lock();
+        s.ai_trusted.clear();
+        ctl.approved.lock().clear();
+    }
+    sh.save_settings();
     *ctl.active_client.lock() = None;
     sh.deny_all_approvals();
     if ctl.shutdown.lock().is_some() {
@@ -190,15 +228,17 @@ async fn guard(ctx: &Ctx, peer: SocketAddr, headers: &HeaderMap) -> Result<Strin
         }
         return Err(err(StatusCode::UNAUTHORIZED, "token incorrecto"));
     }
-    let client: String = headers
-        .get("x-sombra-client")
-        .and_then(|h| h.to_str().ok())
-        .unwrap_or("IA sin nombre")
-        .chars()
-        .filter(|c| c.is_alphanumeric() || " -_.()".contains(*c))
-        .take(40)
-        .collect();
-    let client = if client.trim().is_empty() { "IA sin nombre".to_string() } else { client };
+    let client = client_name(headers.get("x-sombra-client").and_then(|h| h.to_str().ok()).unwrap_or(""));
+    let client = if client.is_empty() { "IA sin nombre".to_string() } else { client };
+    // Siempre en este orden (ajustes y luego aprobadas), igual que untrust/cut: quitar el permiso no se cuela
+    // entre la comprobación y la aprobación.
+    let newly_trusted = {
+        let s = sh.settings.lock();
+        client != "IA sin nombre" && s.ai_trusted.contains(&client) && ctl.approved.lock().insert(client.clone())
+    };
+    if newly_trusted {
+        sh.sec("aiAllowed", json!({ "client": client }), format!("«{client}» conectada (permitida siempre)"));
+    }
     if !ctl.approved.lock().contains(&client) {
         let ok = sh.ask_user("newAi", json!({ "client": client }), format!("«{client}» quiere controlar Sombra. ¿Le das permiso durante esta sesión?")).await;
         if !ok {

@@ -217,4 +217,6 @@ I18N.pl = {
   helpTitle: "Pomoc",
   helpNote: "Odpowiedzi na najczęstsze pytania o Sombrę. Także klawiszem F1.",
   helpOpen: "Otwórz pomoc",
+  allowAlways: "Zawsze zezwalaj", aiTrusted: "Zawsze dozwolone (bez pytania przy starcie):", aiForget: "Usuń",
+  log_aiTrusted: "„{client}” może zawsze używać Sombry bez pytania", log_aiUntrusted: "„{client}” nie może już używać Sombry bez pytania",
 };

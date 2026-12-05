@@ -31,6 +31,8 @@
     "allow-set-control",
     "allow-cut-ai",
     "allow-resolve-approval",
+    "allow-trust-ai",
+    "allow-untrust-ai",
     "allow-get-logs",
     "allow-clear-logs",
     "allow-page-privacy",

@@ -217,4 +217,6 @@ I18N.ar = {
   helpTitle: "المساعدة",
   helpNote: "إجابات عن الأسئلة الأكثر شيوعًا حول Sombra. أيضًا بالمفتاح F1.",
   helpOpen: "فتح المساعدة",
+  allowAlways: "السماح دائمًا", aiTrusted: "مسموح دائمًا (دون سؤال عند الفتح):", aiForget: "إزالة",
+  log_aiTrusted: "يمكن لـ«{client}» استخدام Sombra دائمًا دون سؤال", log_aiUntrusted: "لم يعد بإمكان «{client}» استخدام Sombra دون سؤال",
 };

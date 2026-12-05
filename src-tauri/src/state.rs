@@ -173,6 +173,9 @@ pub struct Settings {
     pub block_3p_cookies: bool,
     /// Al abrir Sombra, recuperar las pestañas normales que había al cerrar.
     pub restore_session: bool,
+    /// IAs a las que el usuario dio «Permitir siempre»: no se les vuelve a preguntar al abrir Sombra.
+    /// Se quitan desde Ajustes o con «Cortar IA».
+    pub ai_trusted: Vec<String>,
     /// Versión de los ajustes (para cambios de valores por defecto en ajustes ya guardados).
     /// Falta en los archivos antiguos: entonces vale 0.
     #[serde(default)]
@@ -244,6 +247,7 @@ impl Default for Settings {
             secure_dns: true,
             block_3p_cookies: true,
             restore_session: true,
+            ai_trusted: Vec::new(),
             version: SETTINGS_VERSION,
         }
     }
