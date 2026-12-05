@@ -22,6 +22,7 @@ adblock = { version = "0.13", default-features = false, features = ["full-regex-
 axum = "0.8"
 rand = "0.8"
 hex = "0.4"
+sha2 = "0.10"
 anyhow = "1"
 url = "2"
 log = "0.4"

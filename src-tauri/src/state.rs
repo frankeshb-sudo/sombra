@@ -130,6 +130,14 @@ pub struct Bookmark {
     pub folder: String,
 }
 
+/// Una IA de confianza: su nombre (cabecera X-Sombra-Client) y la huella SHA-256 (hex) de su clave.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TrustedAi {
+    pub name: String,
+    pub key_sha256: String,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -173,9 +181,11 @@ pub struct Settings {
     pub block_3p_cookies: bool,
     /// Al abrir Sombra, recuperar las pestañas normales que había al cerrar.
     pub restore_session: bool,
-    /// IAs que no tienen que pedir permiso al abrir Sombra. Sin botón en la interfaz: solo se pone a mano
-    /// en settings.json (p. ej. ["Iris"]). «Cortar IA» la vacía.
-    pub ai_trusted: Vec<String>,
+    /// IAs que no tienen que pedir permiso al abrir Sombra si traen su clave (cabecera X-Sombra-Client-Key).
+    /// Sin botón en la interfaz: la registra la propia IA (Iris) con Sombra cerrada. Aquí solo va la huella
+    /// SHA-256 de la clave, nunca la clave. «Cortar IA» la vacía. (La lista antigua ai_trusted, solo con
+    /// nombres, se ignora: no basta con decir un nombre.)
+    pub ai_trusted_keys: Vec<TrustedAi>,
     /// Versión de los ajustes (para cambios de valores por defecto en ajustes ya guardados).
     /// Falta en los archivos antiguos: entonces vale 0.
     #[serde(default)]
@@ -247,7 +257,7 @@ impl Default for Settings {
             secure_dns: true,
             block_3p_cookies: true,
             restore_session: true,
-            ai_trusted: Vec::new(),
+            ai_trusted_keys: Vec::new(),
             version: SETTINGS_VERSION,
         }
     }

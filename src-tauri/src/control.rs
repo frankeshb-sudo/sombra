@@ -123,7 +123,7 @@ pub fn cut(sh: &Shared) {
     let ctl = control();
     {
         let mut s = sh.settings.lock();
-        s.ai_trusted.clear();
+        s.ai_trusted_keys.clear();
         ctl.approved.lock().clear();
     }
     sh.save_settings();
@@ -153,6 +153,21 @@ fn ct_eq(a: &str, b: &str) -> bool {
         return false;
     }
     a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// IA de confianza: ¿trae su clave? None = no está en la lista; Some(true) = clave buena; Some(false) = falta o es mala.
+/// En settings.json solo está la huella SHA-256 de la clave; la clave la guarda la propia IA.
+fn trusted_key_ok(list: &[crate::state::TrustedAi], client: &str, key: &str) -> Option<bool> {
+    use sha2::{Digest, Sha256};
+    let mine: Vec<_> = list.iter().filter(|t| t.name == client).collect();
+    if mine.is_empty() {
+        return None;
+    }
+    if key.is_empty() {
+        return Some(false);
+    }
+    let hash = hex::encode(Sha256::digest(key.as_bytes()));
+    Some(mine.iter().any(|t| ct_eq(&hash, &t.key_sha256.to_ascii_lowercase())))
 }
 
 /// Comprueba que quien llama es una IA legítima en este PC. Devuelve su nombre.
@@ -202,14 +217,24 @@ async fn guard(ctx: &Ctx, peer: SocketAddr, headers: &HeaderMap) -> Result<Strin
     }
     let client = client_name(headers.get("x-sombra-client").and_then(|h| h.to_str().ok()).unwrap_or(""));
     let client = if client.is_empty() { "IA sin nombre".to_string() } else { client };
+    let key = headers.get("x-sombra-client-key").and_then(|h| h.to_str().ok()).unwrap_or("");
     // Siempre en este orden (ajustes y luego aprobadas), igual que cut: quitar el permiso no se cuela
     // entre la comprobación y la aprobación.
-    let newly_trusted = {
+    let (client, newly_trusted) = {
         let s = sh.settings.lock();
-        client != "IA sin nombre" && s.ai_trusted.contains(&client) && ctl.approved.lock().insert(client.clone())
+        match trusted_key_ok(&s.ai_trusted_keys, &client, key) {
+            Some(true) => {
+                let first = ctl.approved.lock().insert(client.clone());
+                (client, first)
+            }
+            // Dice ser una IA de confianza pero sin su clave: puede ser otro programa haciéndose pasar por ella.
+            // Se le pregunta al usuario con otro nombre, para no confundirla con la de verdad.
+            Some(false) => (format!("{client} (sin clave)"), false),
+            None => (client, false),
+        }
     };
     if newly_trusted {
-        sh.sec("aiAllowed", json!({ "client": client }), format!("«{client}» conectada (permitida siempre)"));
+        sh.sec("aiAllowed", json!({ "client": client }), format!("«{client}» conectada con su clave (permitida siempre)"));
     }
     if !ctl.approved.lock().contains(&client) {
         let ok = sh.ask_user("newAi", json!({ "client": client }), format!("«{client}» quiere controlar Sombra. ¿Le das permiso durante esta sesión?")).await;
@@ -501,4 +526,42 @@ fn select_js(id: u64, v: &str) -> String {
   e.value = {v}; e.dispatchEvent(new Event('input', {{ bubbles: true }})); e.dispatchEvent(new Event('change', {{ bubbles: true }})); return e.value; }})()"#,
         el_js(id)
     )
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::TrustedAi;
+
+    fn iris(clave: &str) -> TrustedAi {
+        use sha2::{Digest, Sha256};
+        TrustedAi { name: "Iris".into(), key_sha256: hex::encode(Sha256::digest(clave.as_bytes())) }
+    }
+
+    #[test]
+    fn clave_de_ia_de_confianza() {
+        let lista = vec![iris("secreto-de-iris")];
+        // Clave buena: entra sin preguntar.
+        assert_eq!(trusted_key_ok(&lista, "Iris", "secreto-de-iris"), Some(true));
+        // Huella guardada en mayúsculas: también vale.
+        let mut mayus = iris("secreto-de-iris");
+        mayus.key_sha256 = mayus.key_sha256.to_ascii_uppercase();
+        assert_eq!(trusted_key_ok(&[mayus], "Iris", "secreto-de-iris"), Some(true));
+        // Sin clave o con clave mala: no entra sola.
+        assert_eq!(trusted_key_ok(&lista, "Iris", ""), Some(false));
+        assert_eq!(trusted_key_ok(&lista, "Iris", "otra"), Some(false));
+        // Mandar la huella en vez de la clave no sirve.
+        assert_eq!(trusted_key_ok(&lista, "Iris", &lista[0].key_sha256), Some(false));
+        // Otra IA o la lista vacía: pregunta normal.
+        assert_eq!(trusted_key_ok(&lista, "Claude", "secreto-de-iris"), None);
+        assert_eq!(trusted_key_ok(&[], "Iris", "secreto-de-iris"), None);
+    }
+
+    #[test]
+    fn ajustes_antiguos_no_rompen() {
+        // settings.json con la lista vieja (solo nombres): se ignora y no da confianza.
+        let s: crate::state::Settings = serde_json::from_str(r#"{"ai_trusted":["Iris"],"theme":"dark"}"#).unwrap();
+        assert!(s.ai_trusted_keys.is_empty());
+    }
 }
