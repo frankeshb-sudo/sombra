@@ -217,6 +217,4 @@ I18N.fr = {
   helpTitle: "Aide",
   helpNote: "Réponses aux questions les plus fréquentes sur Sombra. Aussi avec la touche F1.",
   helpOpen: "Ouvrir l'aide",
-  allowAlways: "Toujours autoriser", aiTrusted: "Toujours autorisées (sans demande à l’ouverture) :", aiForget: "Retirer",
-  log_aiTrusted: "« {client} » peut toujours utiliser Sombra sans demander", log_aiUntrusted: "« {client} » ne peut plus utiliser Sombra sans demander",
 };

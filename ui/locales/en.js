@@ -217,6 +217,4 @@ I18N.en = {
   helpTitle: "Help",
   helpNote: "Answers to the most common questions about Sombra. Also with the F1 key.",
   helpOpen: "Open help",
-  allowAlways: "Always allow", aiTrusted: "Always allowed (not asked when Sombra opens):", aiForget: "Remove",
-  log_aiTrusted: "“{client}” may always use Sombra without asking", log_aiUntrusted: "“{client}” can no longer use Sombra without asking",
 };

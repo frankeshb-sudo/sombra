@@ -217,6 +217,4 @@ I18N.zh = {
   helpTitle: "帮助",
   helpNote: "关于 Sombra 的常见问题解答。也可以按 F1 键。",
   helpOpen: "打开帮助",
-  allowAlways: "始终允许", aiTrusted: "始终允许（打开时不再询问）：", aiForget: "移除",
-  log_aiTrusted: "“{client}”可始终使用 Sombra，无需询问", log_aiUntrusted: "“{client}”不能再不经询问使用 Sombra",
 };

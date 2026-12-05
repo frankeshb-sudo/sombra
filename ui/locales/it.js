@@ -217,6 +217,4 @@ I18N.it = {
   helpTitle: "Aiuto",
   helpNote: "Risposte alle domande più frequenti su Sombra. Anche con il tasto F1.",
   helpOpen: "Apri l'aiuto",
-  allowAlways: "Consenti sempre", aiTrusted: "Sempre consentite (senza chiedere all’avvio):", aiForget: "Rimuovi",
-  log_aiTrusted: "«{client}» può sempre usare Sombra senza chiedere", log_aiUntrusted: "«{client}» non può più usare Sombra senza chiedere",
 };

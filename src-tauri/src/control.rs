@@ -118,34 +118,6 @@ pub fn client_name(raw: &str) -> String {
     raw.chars().filter(|c| c.is_alphanumeric() || " -_.()".contains(*c)).take(40).collect::<String>().trim().to_string()
 }
 
-/// «Permitir siempre»: esta IA ya no tendrá que pedir permiso al abrir Sombra.
-pub fn trust(sh: &Shared, raw: &str) {
-    let client = client_name(raw);
-    if client.is_empty() {
-        return;
-    }
-    {
-        let mut s = sh.settings.lock();
-        if !s.ai_trusted.contains(&client) {
-            s.ai_trusted.push(client.clone());
-        }
-    }
-    sh.save_settings();
-    sh.sec("aiTrusted", json!({ "client": client }), format!("«{client}» puede usar Sombra siempre, sin preguntar al abrirla"));
-}
-
-/// Quita el «Permitir siempre» de una IA (y su permiso de esta sesión: la próxima vez preguntará).
-pub fn untrust(sh: &Shared, raw: &str) {
-    let client = client_name(raw);
-    {
-        let mut s = sh.settings.lock();
-        s.ai_trusted.retain(|c| *c != client);
-        control().approved.lock().remove(&client);
-    }
-    sh.save_settings();
-    sh.sec("aiUntrusted", json!({ "client": client }), format!("«{client}» ya no puede usar Sombra sin preguntar"));
-}
-
 /// Botón "Cortar IA": expulsa a todas las IAs (también las de «Permitir siempre») y cambia el token.
 pub fn cut(sh: &Shared) {
     let ctl = control();
@@ -230,7 +202,7 @@ async fn guard(ctx: &Ctx, peer: SocketAddr, headers: &HeaderMap) -> Result<Strin
     }
     let client = client_name(headers.get("x-sombra-client").and_then(|h| h.to_str().ok()).unwrap_or(""));
     let client = if client.is_empty() { "IA sin nombre".to_string() } else { client };
-    // Siempre en este orden (ajustes y luego aprobadas), igual que untrust/cut: quitar el permiso no se cuela
+    // Siempre en este orden (ajustes y luego aprobadas), igual que cut: quitar el permiso no se cuela
     // entre la comprobación y la aprobación.
     let newly_trusted = {
         let s = sh.settings.lock();

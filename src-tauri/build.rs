@@ -27,8 +27,6 @@ fn main() {
         "set_control",
         "cut_ai",
         "resolve_approval",
-        "trust_ai",
-        "untrust_ai",
         "get_logs",
         "clear_logs",
         "page_privacy",

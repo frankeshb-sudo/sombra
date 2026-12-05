@@ -217,6 +217,4 @@ I18N.es = {
   helpTitle: "Ayuda",
   helpNote: "Respuestas a las preguntas más frecuentes sobre Sombra. También con la tecla F1.",
   helpOpen: "Abrir la ayuda",
-  allowAlways: "Permitir siempre", aiTrusted: "Permitidas siempre (no preguntan al abrir Sombra):", aiForget: "Quitar",
-  log_aiTrusted: "«{client}» puede usar Sombra siempre, sin preguntar", log_aiUntrusted: "«{client}» ya no puede usar Sombra sin preguntar",
 };

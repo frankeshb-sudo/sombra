@@ -95,7 +95,6 @@ fn get_state(sh: Sh) -> Value {
             "port": control::port(),
             "client": active_client.map(|(c, t, a)| json!({ "name": c, "time": t, "action": a })),
             "token_file": sh.data_dir.join("control.json"),
-            "trusted": sh.settings.lock().ai_trusted.clone(),
         },
     })
 }
@@ -582,18 +581,6 @@ fn resolve_approval(sh: Sh, id: u64, allow: bool) {
     sh.resolve_approval(id, allow);
 }
 
-/// «Permitir siempre» a una IA (botón de la barra de permiso). Solo lo puede llamar la interfaz.
-#[tauri::command]
-fn trust_ai(sh: Sh, client: String) {
-    control::trust(&sh, &client);
-}
-
-/// Quitar el «Permitir siempre» (Ajustes → Control para IAs).
-#[tauri::command]
-fn untrust_ai(sh: Sh, client: String) {
-    control::untrust(&sh, &client);
-}
-
 #[tauri::command]
 fn get_logs(sh: Sh) -> Value {
     json!(*sh.logs.lock())
@@ -936,8 +923,6 @@ fn main() {
             set_control,
             cut_ai,
             resolve_approval,
-            trust_ai,
-            untrust_ai,
             get_logs,
             clear_logs,
             page_privacy,

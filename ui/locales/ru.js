@@ -217,6 +217,4 @@ I18N.ru = {
   helpTitle: "Справка",
   helpNote: "Ответы на самые частые вопросы о Sombra. Также по клавише F1.",
   helpOpen: "Открыть справку",
-  allowAlways: "Разрешать всегда", aiTrusted: "Всегда разрешены (без вопроса при запуске):", aiForget: "Убрать",
-  log_aiTrusted: "«{client}» может всегда использовать Sombra без вопроса", log_aiUntrusted: "«{client}» больше не может использовать Sombra без вопроса",
 };

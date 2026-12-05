@@ -217,6 +217,4 @@ I18N.nl = {
   helpTitle: "Help",
   helpNote: "Antwoorden op de meest gestelde vragen over Sombra. Ook met de F1-toets.",
   helpOpen: "Help openen",
-  allowAlways: "Altijd toestaan", aiTrusted: "Altijd toegestaan (geen vraag bij openen):", aiForget: "Verwijderen",
-  log_aiTrusted: "“{client}” mag Sombra altijd zonder vragen gebruiken", log_aiUntrusted: "“{client}” mag Sombra niet meer zonder vragen gebruiken",
 };

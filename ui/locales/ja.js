@@ -217,6 +217,4 @@ I18N.ja = {
   helpTitle: "ヘルプ",
   helpNote: "Sombra についてよくある質問への回答です。F1 キーでも開けます。",
   helpOpen: "ヘルプを開く",
-  allowAlways: "常に許可", aiTrusted: "常に許可（起動時に確認しない）:", aiForget: "削除",
-  log_aiTrusted: "「{client}」は確認なしで常に Sombra を使えます", log_aiUntrusted: "「{client}」は確認なしで Sombra を使えなくなりました",
 };
