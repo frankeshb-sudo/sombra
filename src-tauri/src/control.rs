@@ -282,13 +282,14 @@ async fn handle(
 }
 
 fn summarize(a: &Value) -> String {
-    let mut s = a.to_string();
-    if let Some(t) = a.get("text") {
-        if t.is_string() {
-            s = s.replace(t.as_str().unwrap_or(""), "•••");
+    // Se tapa «text» ANTES de pasarlo a texto: después, las comillas y barras van escapadas y ya no coincidiría.
+    let mut c = a.clone();
+    if let Some(o) = c.as_object_mut() {
+        if o.get("text").is_some_and(|t| t.is_string()) {
+            o.insert("text".into(), json!("•••"));
         }
     }
-    s.chars().take(160).collect()
+    c.to_string().chars().take(160).collect()
 }
 
 fn tab_arg(sh: &Shared, a: &Value) -> anyhow::Result<u32> {
@@ -618,6 +619,13 @@ mod tests {
         assert!(!password_allowed(true, true, "http://login.live.com/", "login.live.com"), "sin https, no");
         assert!(!password_allowed(true, true, "https://login.live.com.malo.es/", "login.live.com"));
         assert!(!password_allowed(true, true, "no es una web", "login.live.com"));
+    }
+
+    #[test]
+    fn el_registro_tapa_lo_escrito() {
+        let s = summarize(&json!({ "id": 4, "text": "p\"ss\\x\n", "secret": true }));
+        assert!(!s.contains("ss"), "se ha colado: {s}");
+        assert!(s.contains("•••") && s.contains("\"id\":4"));
     }
 
     #[test]
