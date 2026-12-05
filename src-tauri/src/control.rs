@@ -170,6 +170,18 @@ fn trusted_key_ok(list: &[crate::state::TrustedAi], client: &str, key: &str) -> 
     Some(mine.iter().any(|t| ct_eq(&hash, &t.key_sha256.to_ascii_lowercase())))
 }
 
+/// ¿Puede una IA escribir en un campo de contraseña? Solo si entró con su clave, lo pide a propósito,
+/// la página es https y su web es exactamente la que espera (para no escribirla en otra web si la página cambió).
+fn password_allowed(trusted_by_key: bool, secret: bool, url: &str, expect_host: &str) -> bool {
+    if !(trusted_by_key && secret) || expect_host.is_empty() {
+        return false;
+    }
+    match url::Url::parse(url) {
+        Ok(u) => u.scheme() == "https" && u.host_str().is_some_and(|h| h.eq_ignore_ascii_case(expect_host)),
+        Err(_) => false,
+    }
+}
+
 /// Comprueba que quien llama es una IA legítima en este PC. Devuelve su nombre.
 async fn guard(ctx: &Ctx, peer: SocketAddr, headers: &HeaderMap) -> Result<String, Response> {
     let sh = &ctx.sh;
@@ -348,11 +360,32 @@ async fn run(ctx: &Ctx, client: &str, action: &str, a: &Value) -> anyhow::Result
             if info.get("exists").and_then(|v| v.as_bool()) != Some(true) {
                 anyhow::bail!("No existe el elemento {el}. Vuelve a llamar a 'read'.");
             }
-            if info.get("password").and_then(|v| v.as_bool()) == Some(true) {
-                sh.emit("notice", json!({ "code": "password", "message": "Una IA ha llegado a un campo de contraseña: escríbela tú en la página." }));
-                anyhow::bail!("Por seguridad, las contraseñas las escribe el usuario. Pídele que la escriba en Sombra.");
+            let is_password = info.get("password").and_then(|v| v.as_bool()) == Some(true);
+            if is_password {
+                // «Modo clave» (versión de Iris): solo una IA que ha entrado con SU clave, pidiéndolo a propósito
+                // (secret), en una página https y en la web exacta que espera (expect_host). Si no, la escribe la persona.
+                let trusted = sh.settings.lock().ai_trusted_keys.iter().any(|t| t.name == client);
+                let expect = a.get("expect_host").and_then(|v| v.as_str()).unwrap_or("");
+                let secret = a.get("secret").and_then(|v| v.as_bool()) == Some(true);
+                if !password_allowed(trusted, secret, &current_url(sh, id), expect) {
+                    sh.emit("notice", json!({ "code": "password", "message": "Una IA ha llegado a un campo de contraseña: escríbela tú en la página." }));
+                    anyhow::bail!("Por seguridad, las contraseñas las escribe el usuario. Pídele que la escriba en Sombra.");
+                }
             }
-            let r = tabs::eval_tab(app, id, type_js(el, text)).await?;
+            // Nunca se devuelve ni se registra lo escrito en una contraseña (el registro ya tapa «text»), y sus
+            // errores son genéricos: que no arrastren el texto.
+            let r = if is_password {
+                let expect = a.get("expect_host").and_then(|v| v.as_str()).unwrap_or("");
+                let done = tabs::eval_tab(app, id, secret_type_js(el, text, expect)).await;
+                if !matches!(&done, Ok(v) if v.as_str() == Some("ok")) {
+                    anyhow::bail!("No he escrito la contraseña: la página ha cambiado o no se puede.");
+                }
+                let host = current_host(sh, id);
+                sh.sec("aiPassword", json!({ "client": client, "host": host }), format!("«{client}» ha escrito una contraseña en {host} (no se guarda)"));
+                json!("ok")
+            } else {
+                tabs::eval_tab(app, id, type_js(el, text)).await?
+            };
             if a.get("submit").and_then(|v| v.as_bool()) == Some(true) {
                 let host = current_host(sh, id);
                 let ok = sh.ask_user("submit", json!({ "client": client, "host": host }), format!("«{client}» quiere enviar un formulario en {host}. ¿Lo permites?")).await;
@@ -509,6 +542,21 @@ fn type_js(id: u64, text: &str) -> String {
     )
 }
 
+/// Escribe una contraseña comprobando EN LA PÁGINA, en el mismo instante, que sigue siendo https, la web esperada
+/// y un campo de contraseña (si la página ha cambiado entre medias, no escribe nada).
+fn secret_type_js(id: u64, text: &str, host: &str) -> String {
+    let t = serde_json::to_string(text).unwrap_or_else(|_| "''".into());
+    let h = serde_json::to_string(&host.to_ascii_lowercase()).unwrap_or_else(|_| "''".into());
+    format!(
+        r#"(() => {{ const e = {}; if (!e) return 'missing';
+  if (location.protocol !== 'https:' || location.hostname.toLowerCase() !== {h} || e.tagName !== 'INPUT' || e.type !== 'password') return 'changed';
+  e.scrollIntoView({{ block: 'center' }}); e.focus && e.focus();
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(e, {t});
+  e.dispatchEvent(new Event('input', {{ bubbles: true }})); e.dispatchEvent(new Event('change', {{ bubbles: true }})); return 'ok'; }})()"#,
+        el_js(id)
+    )
+}
+
 fn submit_js(id: u64) -> String {
     format!(
         r#"(() => {{ const e = {}; if (!e) return 'missing'; const f = e.form || e.closest('form');
@@ -556,6 +604,20 @@ mod tests {
         // Otra IA o la lista vacía: pregunta normal.
         assert_eq!(trusted_key_ok(&lista, "Claude", "secreto-de-iris"), None);
         assert_eq!(trusted_key_ok(&[], "Iris", "secreto-de-iris"), None);
+    }
+
+    #[test]
+    fn contrasena_solo_con_clave_https_y_web_exacta() {
+        let u = "https://login.live.com/oauth";
+        assert!(password_allowed(true, true, u, "login.live.com"));
+        assert!(password_allowed(true, true, u, "LOGIN.live.com"));
+        assert!(!password_allowed(false, true, u, "login.live.com"), "sin clave, no");
+        assert!(!password_allowed(true, false, u, "login.live.com"), "sin pedirlo a propósito, no");
+        assert!(!password_allowed(true, true, u, ""), "sin decir la web, no");
+        assert!(!password_allowed(true, true, u, "live.com"), "otra web (aunque se parezca), no");
+        assert!(!password_allowed(true, true, "http://login.live.com/", "login.live.com"), "sin https, no");
+        assert!(!password_allowed(true, true, "https://login.live.com.malo.es/", "login.live.com"));
+        assert!(!password_allowed(true, true, "no es una web", "login.live.com"));
     }
 
     #[test]
