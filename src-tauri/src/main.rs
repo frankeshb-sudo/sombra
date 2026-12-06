@@ -27,6 +27,9 @@ use tauri::{AppHandle, LogicalPosition, Manager, State, WebviewUrl};
 
 type Sh<'a> = State<'a, Arc<Shared>>;
 
+/// Edición que se muestra junto a la versión en Ajustes (vacía en la versión pública).
+const EDITION: &str = "";
+
 fn e2s(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
@@ -77,6 +80,8 @@ fn get_state(sh: Sh) -> Value {
     let ctl = control::control();
     let active_client = ctl.active_client.lock().clone();
     json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "edition": EDITION,
         "tabs": t.list,
         "active": t.active,
         "tor": sh.tor.status(),
@@ -101,6 +106,9 @@ fn get_state(sh: Sh) -> Value {
 
 #[tauri::command]
 async fn new_tab(app: AppHandle, sh: Sh<'_>, url: Option<String>, private: Option<bool>) -> Result<u32, String> {
+    if let Some(u) = &url {
+        user_opens(&sh, u);
+    }
     match private {
         Some(p) => tabs::new_tab_mode(&app, &sh, url, p).await.map_err(e2s),
         None => tabs::new_tab(&app, &sh, url).await.map_err(e2s),
@@ -185,7 +193,14 @@ async fn navigate(app: AppHandle, sh: Sh<'_>, id: Option<u32>, input: String) ->
         Some(i) => i,
         None => tabs::new_tab(&app, &sh, None).await.map_err(e2s)?,
     };
+    user_opens(&sh, &input);
     tabs::navigate(&app, &sh, id, &input).await.map_err(e2s)
+}
+
+/// Lo que el usuario abre desde la interfaz (no las webs ni las IAs): ver Shared::user_opens.
+fn user_opens(sh: &Shared, input: &str) {
+    let search = sh.settings.lock().search.clone();
+    sh.user_opens(&tabs::normalize_input(input, &search));
 }
 
 #[tauri::command]
@@ -469,13 +484,18 @@ async fn clean(app: AppHandle, sh: Sh<'_>, opts: Value) -> Result<Value, String>
         done.push("history");
     }
     if on("cache") {
+        // El motor solo puede borrar desde una pestaña abierta: si todas están dormidas, no se
+        // dice que se ha borrado.
         let ids: Vec<u32> = sh.tabs.lock().list.iter().map(|t| t.id).collect();
+        let mut cleared = false;
         for id in ids {
             if let Some(wv) = app.get_webview(&tabs::label(id)) {
-                let _ = wv.clear_all_browsing_data();
+                cleared |= wv.clear_all_browsing_data().is_ok();
             }
         }
-        done.push("cache");
+        if cleared {
+            done.push("cache");
+        }
     }
     if on("logs") {
         sh.logs.lock().clear();
@@ -639,7 +659,12 @@ fn vault_status(sh: Sh) -> Value {
 #[tauri::command]
 async fn vault_create(sh: Sh<'_>, password: String, hint: String, lang: String) -> Result<String, String> {
     let s = sh.inner().clone();
+    let damaged = sh.vault.status()["damaged"] == json!(true);
     let r = blocking(move || s.vault.create(&password, &hint, &lang)).await?;
+    if damaged && r.is_ok() {
+        // La bóveda anterior no se podía leer: se ha guardado aparte (vault-danada-*.json).
+        sh.emit("notice", json!({ "code": "vaultMovedAside", "message": "vaultMovedAside", "url": "" }));
+    }
     sh.emit("vault", sh.vault.status());
     r
 }
@@ -781,17 +806,32 @@ async fn collect_creds(app: &AppHandle, sh: &Shared) {
     if items.is_empty() || v.get("host").and_then(Value::as_str) != Some(host.as_str()) {
         return;
     }
+    // Primer paso de un inicio de sesión en dos pasos: el usuario que se escribió en esta
+    // pestaña y web, para guardar con él la contraseña del segundo paso (solo en memoria, 10 min).
+    static LAST_USER: parking_lot::Mutex<Option<(u32, String, String, std::time::Instant)>> = parking_lot::Mutex::new(None);
     for it in items.iter().take(5) {
-        let user = it.get("user").and_then(Value::as_str).unwrap_or("");
+        let mut user = it.get("user").and_then(Value::as_str).unwrap_or("").trim().to_string();
         let pass = zeroize::Zeroizing::new(it.get("pass").and_then(Value::as_str).unwrap_or("").to_string());
-        if pass.is_empty() || pass.len() > 512 || user.len() > 200 {
+        if user.len() > 200 || pass.len() > 512 {
             continue;
         }
+        if pass.is_empty() {
+            if !user.is_empty() {
+                *LAST_USER.lock() = Some((id, host.clone(), user, std::time::Instant::now()));
+            }
+            continue;
+        }
+        if user.is_empty() {
+            if let Some((_, _, u, _)) = LAST_USER.lock().as_ref().filter(|(t, h, _, at)| *t == id && *h == host && at.elapsed() < std::time::Duration::from_secs(600)) {
+                user = u.clone();
+            }
+        }
+        let user = user.as_str();
         #[cfg(debug_assertions)]
         if std::env::var("SOMBRA_SELFTEST").is_ok() {
             log::warn!("SELFTEST aviso recibido de {host} (usuario: {user})");
         }
-        if let Some(q) = sh.vault.capture(&host, user.trim(), pass) {
+        if let Some(q) = sh.vault.capture(&host, user, pass) {
             sh.emit("cred", q);
         }
     }
@@ -1423,9 +1463,12 @@ fn main() {
                     // 1) Sin AutoFirma: este PC cerrado.
                     sondear(app2.clone(), n, 55001).await;
                     log::warn!("SECTEST afirma 1 antes: 55001 bloqueado={}", bloqueado(&sh2, 55001));
-                    // 2) La web abre AutoFirma con sus puertos: solo esos se abren.
+                    // 2) La web pide AutoFirma: sin que digas que sí, nada se abre. Al aceptar (aquí
+                    // se simula), solo los puertos del enlace.
                     let _ = ev(app2.clone(), n, "(() => { location.href = 'afirma://websocket?ports=55002,55003&v=4&idsession=x'; return 'ok'; })()".into()).await;
                     tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                    log::warn!("SECTEST afirma 2a sin aceptar (debe ser false): 55002={}", sh2.afirma_port(55002));
+                    sh2.start_afirma("afirma://websocket?ports=55002,55003&v=4&idsession=x");
                     log::warn!("SECTEST afirma 2 puertos: 55002={} 55003={} 55004={}", sh2.afirma_port(55002), sh2.afirma_port(55003), sh2.afirma_port(55004));
                     sondear(app2.clone(), n, 55002).await;
                     sondear(app2.clone(), n, 55004).await;

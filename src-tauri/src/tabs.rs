@@ -292,17 +292,34 @@ fn privacy_script(fp_key: &str, seed: u32, strict: bool, yt: bool, private: bool
       const fsubmit = HTMLFormElement.prototype.submit;
       const sent = new Map();
       const vis = e => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+      const attrs = e => (e.name || '') + ' ' + (e.id || '') + ' ' + (e.autocomplete || '');
+      // Datos de la tarjeta y códigos de un solo uso (CVV, PIN, SMS): no son contraseñas. Un
+      // campo de 1 a 4 cifras tampoco (CVV o PIN de la tarjeta).
+      const notPass = e => /cc-|one-time-code/i.test(e.autocomplete || '') || /cvv|cvc|csc|cv2|pin|otp|one.?time|sms|token|security.?code|codigo|code/i.test(attrs(e)) || /^\d{1,4}$/.test(e.value);
+      const IDENT = /user|mail|login|name|usuario|correo|ident/i;
       const userOf = (root, pw) => {
-        const ins = [...root.querySelectorAll('input')].filter(e => vis(e) && /^(text|email|tel)$/.test(e.type) && e.value && (e.compareDocumentPosition(pw) & 4)).reverse();
-        const u = ins.find(e => /user|mail|login|name|usuario|correo/i.test((e.name || '') + (e.id || '') + (e.autocomplete || ''))) || ins[0];
+        const ins = [...root.querySelectorAll('input')].filter(e => vis(e) && /^(text|email|tel)$/.test(e.type) && e.value && !/cc-/i.test(e.autocomplete || '') && (!pw || e.compareDocumentPosition(pw) & 4)).reverse();
+        const u = ins.find(e => IDENT.test(attrs(e))) || (pw ? ins[0] : null);
         return u ? u.value.slice(0, 200) : '';
       };
       // Devuelve una promesa que se cumple cuando Sombra ha recogido el aviso (o null).
+      // Inicio de sesión en dos pasos (primero el correo, luego la contraseña en otra página):
+      // en el primer paso se avisa a Sombra del usuario (sin contraseña), para que en el segundo
+      // la contraseña se guarde con su usuario y no pise la de otra cuenta de la misma web.
       const grab = (t) => {
         try {
           const root = (t && t.closest && t.closest('form')) || document;
-          const pws = [...root.querySelectorAll('input[type=password]')].filter(e => e.value && vis(e));
-          if (!pws.length) return null;
+          const pws = [...root.querySelectorAll('input[type=password]')].filter(e => e.value && vis(e) && !notPass(e));
+          if (!pws.length) {
+            // Solo un primer paso de verdad: un único campo escrito, y que sea de usuario o correo.
+            const ins = [...root.querySelectorAll('input')].filter(e => vis(e) && /^(text|email|tel)$/.test(e.type) && e.value);
+            const one = ins.length === 1 ? ins[0] : null;
+            if (!one || !(one.type === 'email' || /username|email/i.test(one.autocomplete || '') || /user|mail|login|usuario|correo|ident/i.test(attrs(one)))) return null;
+            const user = one.value.slice(0, 200);
+            const k = user + '\n';
+            if (!sent.has(k)) sent.set(k, new Promise(done => pend.push({ user, pass: '', done })));
+            return sent.get(k);
+          }
           const pass = pws[pws.length - 1].value;
           if (pass.length > 512) return null;
           const user = userOf(root, pws[0]);
@@ -561,7 +578,11 @@ pub fn normalize_input(input: &str, search: &str) -> String {
         return t.to_string();
     }
     if !t.contains(' ') && (t.contains('.') || lower.starts_with("localhost")) && !t.starts_with('.') {
-        return format!("https://{t}");
+        // Un .onion va por http: ya viaja cifrado dentro de Tor y casi ninguno tiene https.
+        let host = lower.split(['/', '?', '#']).next().unwrap_or("");
+        let host = host.rsplit_once(':').filter(|(_, p)| p.parse::<u16>().is_ok()).map_or(host, |(h, _)| h);
+        let scheme = if host.trim_end_matches('.').ends_with(".onion") { "http" } else { "https" };
+        return format!("{scheme}://{t}");
     }
     let q: String = url::form_urlencoded::byte_serialize(t.as_bytes()).collect();
     if search.contains("%s") {
@@ -591,25 +612,49 @@ fn tab_url(sh: &Shared, id: u32) -> String {
 }
 
 /// AutoFirma (firmar con el certificado digital en webs de la administración). Solo en
-/// pestañas normales: en modo Sombra diría quién eres. Devuelve si el motor sigue adelante.
-fn open_afirma(sh: &Shared, id: u32, private: bool, u: &url::Url) -> bool {
+/// pestañas normales: en modo Sombra diría quién eres. Nunca se abre sola: Sombra pregunta
+/// antes (una web, o un anuncio dentro de ella, no puede abrir puertos de este PC por su
+/// cuenta) y la abre ella misma. Un reintento de la misma pestaña en los 10 minutos que dura
+/// el permiso (AutoFirma prueba con puertos nuevos) no vuelve a preguntar.
+fn open_afirma(sh: &Arc<Shared>, id: u32, private: bool, uri: &str) {
+    // Pestaña a la que ya dijiste que sí, y hasta cuándo.
+    static GRANTED: Mutex<Option<(u32, std::time::Instant)>> = Mutex::new(None);
+    static ASKING: Mutex<Option<std::collections::HashSet<u32>>> = Mutex::new(None);
     if private {
         notice_once(sh, "afirmaSombra", tab_url(sh, id));
-        return false;
+        return;
     }
-    sh.start_afirma(u.as_str());
-    sh.sec("afirma", serde_json::json!({}), "AutoFirma: la web puede hablar con ella en este PC durante 10 minutos".into());
-    // Windows: el motor pregunta y abre AutoFirma. Linux: lo abre el sistema.
-    #[cfg(windows)]
-    {
-        let _ = u;
-        true
+    if uri.len() > 8000 || uri.chars().any(|c| c.is_control()) {
+        return;
     }
-    #[cfg(not(windows))]
-    {
-        let _ = std::process::Command::new("xdg-open").arg(u.as_str()).spawn();
-        false
+    if GRANTED.lock().is_some_and(|(t, until)| t == id && std::time::Instant::now() < until) {
+        sh.start_afirma(uri);
+        launch_uri(uri);
+        return;
     }
+    if !ASKING.lock().get_or_insert_with(Default::default).insert(id) {
+        return;
+    }
+    let (sh2, uri) = (sh.clone(), uri.to_string());
+    tauri::async_runtime::spawn(async move {
+        let installed = tauri::async_runtime::spawn_blocking(crate::autofirma_installed).await.unwrap_or(false);
+        let ok = if installed {
+            let host = host_of(&tab_url(&sh2, id));
+            sh2.ask_user("afirma", serde_json::json!({ "host": host }), format!("{host} quiere abrir AutoFirma")).await
+        } else {
+            notice_once(&sh2, "afirmaMissing", String::new());
+            false
+        };
+        if let Some(s) = ASKING.lock().as_mut() {
+            s.remove(&id);
+        }
+        if ok {
+            *GRANTED.lock() = Some((id, std::time::Instant::now() + Duration::from_secs(600)));
+            sh2.start_afirma(&uri);
+            sh2.sec("afirma", serde_json::json!({}), "AutoFirma: la web puede hablar con ella en este PC durante 10 minutos".into());
+            launch_uri(&uri);
+        }
+    });
 }
 
 /// Enlaces de correo (mailto:) y de teléfono (tel:): se abren con el programa del sistema,
@@ -1104,17 +1149,13 @@ fn windows_hooks(pw: tauri::webview::PlatformWebview, sh: Arc<Shared>, id: u32, 
                     let mut p = PWSTR::null();
                     a.Uri(&mut p)?;
                     let uri = webview2_com::take_pwstr(p);
-                    let afirma = uri.get(..7).is_some_and(|s| s.eq_ignore_ascii_case("afirma:"));
-                    if afirma && !private {
-                        sh.start_afirma(&uri);
+                    // Nunca lo abre el motor: Sombra pregunta y abre ella misma AutoFirma, el
+                    // correo y el teléfono (los demás programas, no).
+                    a.SetCancel(true)?;
+                    if uri.get(..7).is_some_and(|s| s.eq_ignore_ascii_case("afirma:")) {
+                        open_afirma(&sh, id, private, &uri);
                     } else {
-                        a.SetCancel(true)?;
-                        if afirma {
-                            notice_once(&sh, "afirmaSombra", tab_url(&sh, id));
-                        } else {
-                            // Correo y teléfono: Sombra pregunta y los abre (los demás, no).
-                            open_contact(&sh, id, private, &uri);
-                        }
+                        open_contact(&sh, id, private, &uri);
                     }
                     Ok(())
                 })),
@@ -1575,7 +1616,9 @@ fn create_view(app: &AppHandle, sh: &Arc<Shared>, id: u32, url: url::Url) -> any
         let s = sh.settings.lock();
         (s.fp_strict && private, if private { s.security_level } else { 0 }, s.blocking_enabled)
     };
-    let mut builder = engine_setup(WebviewBuilder::new(label(id), WebviewUrl::External(url)), private);
+    // Sin el manejador de arrastre de Tauri: con él, arrastrar un archivo a la web (un adjunto,
+    // una entrega) no llega a la página.
+    let mut builder = engine_setup(WebviewBuilder::new(label(id), WebviewUrl::External(url)), private).disable_drag_drop_handler();
     if !js {
         builder = builder.disable_javascript();
     }
@@ -1586,7 +1629,8 @@ fn create_view(app: &AppHandle, sh: &Arc<Shared>, id: u32, url: url::Url) -> any
         .initialization_script_for_all_frames(privacy_script(&eng.fp_key, eng.fp_seed, strict, yt, private))
         .on_navigation(move |u| {
             if u.scheme() == "afirma" {
-                return open_afirma(&sh_nav, id, private, u);
+                open_afirma(&sh_nav, id, private, u.as_str());
+                return false;
             }
             if matches!(u.scheme(), "mailto" | "tel") {
                 open_contact(&sh_nav, id, private, u.as_str());
@@ -2125,8 +2169,9 @@ pub async fn close(app: &AppHandle, sh: &Arc<Shared>, id: u32) -> anyhow::Result
         if let Some(p) = pos {
             let old = t.list.remove(p);
             // Solo las que tenían una web (no las de inicio ni los avisos), abierta o aún dormida
-            // (recuperada de la sesión anterior).
-            if (old.has_view || !old.https_warn) && (old.url.starts_with("https://") || old.url.starts_with("http://")) {
+            // (recuperada de la sesión anterior). Las del modo Sombra no: no dejan rastro, ni
+            // siquiera en la lista de cerradas.
+            if !old.private && (old.has_view || !old.https_warn) && (old.url.starts_with("https://") || old.url.starts_with("http://")) {
                 t.closed.push(crate::state::ClosedTab { url: old.url, title: old.title, private: old.private, pos: p });
                 let n = t.closed.len();
                 if n > crate::state::MAX_CLOSED {
@@ -2240,6 +2285,19 @@ pub async fn wait_loaded(sh: &Shared, id: u32, secs: u64) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn lo_escrito_en_la_barra() {
+        use super::normalize_input as n;
+        let s = "https://buscador.example/?q=%s";
+        assert_eq!(n("ejemplo.es", s), "https://ejemplo.es");
+        assert_eq!(n("abcdefghijklmnop.onion", s), "http://abcdefghijklmnop.onion");
+        assert_eq!(n("abc.ONION/ruta?x=1", s), "http://abc.ONION/ruta?x=1");
+        assert_eq!(n("abc.onion:8080/a", s), "http://abc.onion:8080/a");
+        assert_eq!(n("onion.ejemplo.es/x.onion", s), "https://onion.ejemplo.es/x.onion");
+        assert_eq!(n("https://abc.onion", s), "https://abc.onion");
+        assert_eq!(n("hola mundo", s), "https://buscador.example/?q=hola+mundo");
+    }
+
     #[test]
     fn programas_que_windows_retiene() {
         assert!(super::runs_code(r"D:\Descargas\7z2606-x64.exe"));

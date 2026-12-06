@@ -82,13 +82,14 @@ async fn handle(mut s: TcpStream, sh: Arc<Shared>, private: bool) -> anyhow::Res
 
     // Nunca dejar que una web alcance tu red local o este mismo PC. En modo normal sí se
     // puede abrir a propósito una dirección local (el router, una impresora...): solo la web
-    // que tú has abierto, no lo que una web de internet pida por su cuenta.
+    // que tú has abierto (desde la barra, un favorito...), no lo que una web de internet pida
+    // por su cuenta, ni una ventana que abra una web.
     // Solo si la dirección es local en sí (192.168.1.1, router.lan...): un dominio de internet
     // abierto por ti nunca puede apuntar a tu red local (DNS rebinding).
     // AutoFirma (modo normal): tras abrirla, la web le habla en este PC, solo por los puertos
     // que iban en el enlace afirma://. Nunca a los puertos del propio Sombra.
     let afirma_ok = !private && is_loopback(&host) && sh.afirma_port(port) && !own_port(port);
-    let local_ok = afirma_ok || !private && is_local(&host) && sh.is_top_level_host(&host);
+    let local_ok = afirma_ok || !private && is_local(&host) && sh.local_opened_by_user(&host);
     if is_local(&host) && !local_ok {
         sh.note_net_fail(&host, "local");
         sh.stats.leaks_blocked.fetch_add(1, Ordering::Relaxed);
@@ -195,14 +196,20 @@ pub fn is_local(host: &str) -> bool {
         return true;
     }
     match h.trim_matches(|c| c == '[' || c == ']').parse::<IpAddr>() {
-        Ok(IpAddr::V4(v4)) => {
-            v4.is_loopback() || v4.is_private() || v4.is_link_local() || v4.is_unspecified() || v4.is_broadcast()
-        }
-        Ok(IpAddr::V6(v6)) => {
-            v6.is_loopback() || v6.is_unspecified() || (v6.segments()[0] & 0xfe00) == 0xfc00 || (v6.segments()[0] & 0xffc0) == 0xfe80
-        }
+        Ok(IpAddr::V4(v4)) => local_v4(v4),
+        // Una IPv4 escrita dentro de una IPv6 (::ffff:192.168.1.1) es esa misma IPv4.
+        Ok(IpAddr::V6(v6)) => match v6.to_ipv4_mapped() {
+            Some(v4) => local_v4(v4),
+            None => v6.is_loopback() || v6.is_unspecified() || (v6.segments()[0] & 0xfe00) == 0xfc00 || (v6.segments()[0] & 0xffc0) == 0xfe80,
+        },
         Err(_) => false,
     }
+}
+
+/// Red local, la del propio equipo o la del operador (100.64.0.0/10: CGNAT y redes como Tailscale).
+fn local_v4(v4: std::net::Ipv4Addr) -> bool {
+    let [a, b, ..] = v4.octets();
+    v4.is_loopback() || v4.is_private() || v4.is_link_local() || v4.is_unspecified() || v4.is_broadcast() || a == 100 && (b & 0xc0) == 64
 }
 
 /// Modo normal: conexión directa. Los .onion solo existen dentro de Tor. Se comprueba también
@@ -287,5 +294,16 @@ mod tests {
         assert!(!cert_download("evilsectigo.com"));
         assert!(!cert_download("sectigo.com.evil.net"));
         assert!(!cert_download("www.montblanc.cat"));
+    }
+
+    #[test]
+    fn red_local() {
+        use super::is_local;
+        for h in ["localhost", "router", "nas.local", "127.0.0.1", "192.168.1.1", "10.0.0.8", "172.20.0.1", "169.254.1.1", "100.64.0.1", "100.127.255.254", "[::1]", "fd00::1", "fe80::1", "::ffff:192.168.1.1", "[::ffff:127.0.0.1]", "::ffff:100.100.1.1"] {
+            assert!(is_local(h), "{h} es local");
+        }
+        for h in ["ejemplo.es", "8.8.8.8", "100.63.255.255", "100.128.0.1", "2001:4860::8888", "::ffff:8.8.8.8"] {
+            assert!(!is_local(h), "{h} no es local");
+        }
     }
 }

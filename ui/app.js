@@ -220,7 +220,10 @@ function renderStatus() {
   const sh = $('shield');
   sh.className = 'pill ' + (ok ? (S.settings.blocking_enabled ? 'ok' : 'warn') : tor.error ? 'bad' : 'warn');
   $('shield-txt').textContent = ok ? (S.settings.blocking_enabled ? t('shieldOk') : t('blockingOff')) : tor.error ? t('shieldBad') : t('shieldWait') + ' ' + Math.round(tor.progress * 100) + '%';
-  $('tor-line').textContent = tor.ready ? t('ready') : idle ? t('torIdle') : (tor.error ? t('torErr') + ': ' + tor.error : t('shieldWait') + '… ' + Math.round(tor.progress * 100) + '%');
+  // Si Tor sabe por qué no conecta, se explica en tu idioma (el error técnico de Tor, en inglés,
+  // queda al pasar el ratón).
+  $('tor-line').textContent = tor.ready ? t('ready') : idle ? t('torIdle') : tor.blocked ? t('torBlocked_' + tor.blocked) : (tor.error ? t('torErr') : t('shieldWait') + '… ' + Math.round(tor.progress * 100) + '%');
+  $('tor-line').title = !tor.ready && tor.error ? tor.error : '';
   $('tor-fill').style.width = Math.round((tor.ready ? 1 : tor.progress) * 100) + '%';
   $('tor-bar').classList.toggle('hidden', ok);
   $('p-tor').textContent = tor.ready ? t('ready') : idle ? t('torIdle') : Math.round(tor.progress * 100) + '%';
@@ -251,6 +254,7 @@ function renderStatus() {
 async function refresh() {
   try {
     S = await invoke('get_state');
+    $('app-ver').textContent = 'Sombra ' + S.version + (S.edition ? ' · ' + S.edition : '');
     applyAppearance(S.settings);
     renderTabs(); renderBookmarks(); renderStatus();
   } catch (e) { console.error(e); }
@@ -311,9 +315,17 @@ async function refreshLogs() {
 }
 
 /* ---------- avisos (sobre la web, empujando el contenido hacia abajo) ---------- */
+// Los lectores de pantalla los anuncian (role). Los que piden una respuesta (permisos, guardar
+// contraseña) se llevan el foco del teclado (al aviso, no a un botón: un Intro que ibas a
+// escribir en la web nunca acepta nada); con Tab se llega a los botones.
 function showAlert(kind, msg, buttons) {
   const a = el('div', 'alert ' + kind);
-  a.append(el('span', 'msg', msg));
+  const ask = kind === 'approval' || kind === 'cred';
+  a.setAttribute('role', ask ? 'alertdialog' : 'alert');
+  const m = el('span', 'msg', msg);
+  m.id = 'alert-msg-' + (++alertSeq);
+  a.setAttribute('aria-describedby', m.id);
+  a.append(m);
   for (const [label, cls, fn] of buttons) {
     const b = el('button', cls, label);
     b.onclick = () => { fn && fn(); a.remove(); reportRect(); };
@@ -321,8 +333,10 @@ function showAlert(kind, msg, buttons) {
   }
   $('alerts').append(a);
   reportRect();
+  if (ask) { a.tabIndex = -1; a.focus(); }
   return a;
 }
+let alertSeq = 0;
 const approvalEls = new Map();
 function errText(e) { const s = String(e); return has(s) ? t(s) : s; }
 
@@ -744,6 +758,7 @@ async function answerCred(c, action) {
     if (action === 'save') showAlert('cred', t('credSaved'), [[t('ok'), '', null]]);
   } catch (e) {
     if (String(e) === 'vaultLocked') { waitingCred = Object.assign(c, { action }); openPage('passwords'); }
+    else showAlert('notice', errText(e), [[t('ok'), '', null]]);
   }
 }
 const credAlerts = new Map();   // una pregunta por web
@@ -921,20 +936,29 @@ $('s-engine').onchange = (e) => {
 };
 $('s-engine-custom').onchange = (e) => save({ search: e.target.value });
 $('s-viewhist').onclick = () => openPage('history');
-$('btn-clean').onclick = async () => {
+// Borrar cookies cierra tus sesiones en todas las webs del modo normal: se pregunta antes.
+$('btn-clean').onclick = () => {
   const opts = {};
   document.querySelectorAll('[data-clean]').forEach(c => { opts[c.dataset.clean] = c.checked; });
-  await invoke('clean', { opts });
-  $('clean-msg').textContent = t('cleanedMsg');
-  $('clean-msg').classList.remove('hidden');
-  setTimeout(() => $('clean-msg').classList.add('hidden'), 3000);
-  refresh(); refreshLogs();
+  const run = async () => {
+    const r = await invoke('clean', { opts }).catch(() => null);
+    const none = opts.cache && !(r && r.done && r.done.includes('cache'));
+    $('clean-msg').textContent = none ? t('cleanCacheNone') : t('cleanedMsg');
+    $('clean-msg').classList.remove('hidden');
+    setTimeout(() => $('clean-msg').classList.add('hidden'), none ? 6000 : 3000);
+    refresh(); refreshLogs();
+  };
+  if (!opts.cache) return run();
+  showAlert('approval', t('cleanCacheConfirm'), [[t('cleanNow'), '', run], [t('cancel'), 'no', null]]);
 };
 
 // Historial
 let hTimer = null;
 $('h-search').oninput = () => { clearTimeout(hTimer); hTimer = setTimeout(loadHistory, 200); };
-$('h-clear').onclick = () => invoke('clean', { opts: { history: true } }).then(loadHistory);
+$('h-clear').onclick = () => showAlert('approval', t('historyClearConfirm'), [
+  [t('clearAllHistory'), '', () => invoke('clean', { opts: { history: true } }).then(loadHistory)],
+  [t('cancel'), 'no', null],
+]);
 
 // Atajos. Los mismos llegan también desde dentro de las páginas (evento 'shortcut', ver
 // tabs::shortcut en el motor), así que funcionan esté donde esté el foco.

@@ -32,6 +32,10 @@ pub struct TorStatus {
     pub message: String,
     pub country: Option<String>,
     pub error: Option<String>,
+    /// Por qué Tor no consigue conectar, según el propio Tor, para explicarlo en la interfaz
+    /// en tu idioma: "offline" (sin internet), "filtered" (la red bloquea Tor), "clock" (la hora
+    /// del equipo está mal) o "unreachable" (otro motivo).
+    pub blocked: Option<&'static str>,
 }
 
 pub struct Tor {
@@ -116,6 +120,12 @@ impl Tor {
             while let Some(ev) = events.next().await {
                 let mut s = me.status.write();
                 s.progress = ev.as_frac();
+                s.blocked = ev.blocked().map(|b| match b.kind() {
+                    arti_client::status::BlockageKind::Offline => "offline",
+                    arti_client::status::BlockageKind::Filtering => "filtered",
+                    arti_client::status::BlockageKind::ClockSkewed => "clock",
+                    _ => "unreachable",
+                });
                 if ev.ready_for_traffic() {
                     s.ready = true;
                     s.message = "Conectado a Tor".into();
@@ -124,12 +134,16 @@ impl Tor {
                 }
             }
         });
+        // Reintenta sin fin (nunca se sale por la conexión directa), pero cada vez más espaciado:
+        // de 5 s a 1 min, para no gastar batería ni insistir sin parar a una red que bloquea Tor.
+        let mut wait = 5;
         loop {
             match client.bootstrap().await {
                 Ok(()) => break,
                 Err(e) => {
                     self.status.write().error = Some(format!("{e}"));
-                    tokio::time::sleep(Duration::from_secs(5)).await;
+                    tokio::time::sleep(Duration::from_secs(wait)).await;
+                    wait = (wait * 2).min(60);
                 }
             }
         }
@@ -138,6 +152,7 @@ impl Tor {
         s.ready = true;
         s.progress = 1.0;
         s.error = None;
+        s.blocked = None;
         s.message = "Conectado a Tor".into();
     }
 

@@ -102,6 +102,9 @@ struct Inner {
     last_use: u64,
     pending: HashMap<u64, Capture>,
     next_cap: u64,
+    /// Hay un vault.json que no se puede leer: nunca se trata como "no hay bóveda" (crear
+    /// una nueva lo borraría). Antes de crear otra, se aparta con otro nombre.
+    damaged: bool,
 }
 
 pub struct Vault {
@@ -218,23 +221,40 @@ fn same_site(a: &str, b: &str) -> bool {
 impl Vault {
     pub fn new(data_dir: &std::path::Path) -> Self {
         let path = data_dir.join("vault.json");
-        let file = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice::<VaultFile>(&b).ok());
-        Self { path, inner: Mutex::new(Inner { file, next_cap: 1, ..Default::default() }) }
+        let (file, damaged) = match std::fs::read(&path) {
+            Ok(b) => match serde_json::from_slice::<VaultFile>(&b) {
+                Ok(f) => (Some(f), false),
+                Err(_) => (None, true),
+            },
+            Err(e) => (None, e.kind() != std::io::ErrorKind::NotFound),
+        };
+        Self { path, inner: Mutex::new(Inner { file, damaged, next_cap: 1, ..Default::default() }) }
     }
 
-    fn persist(&self, g: &mut Inner) {
-        let (Some(key), Some(data), Some(file)) = (g.key.as_ref(), g.data.as_ref(), g.file.as_mut()) else { return };
+    /// Guarda la bóveda en el disco. Devuelve si se ha guardado.
+    fn persist(&self, g: &mut Inner) -> bool {
+        let (Some(key), Some(data), Some(file)) = (g.key.as_ref(), g.data.as_ref(), g.file.as_mut()) else { return false };
         let plain = Zeroizing::new(serde_json::to_vec(data).unwrap_or_default());
         let (nonce, ct) = seal(key, &plain);
         file.nonce = nonce;
         file.data = ct;
-        write_json(&self.path, file);
+        write_json(&self.path, file)
+    }
+
+    /// Como persist, con el error para la interfaz.
+    fn save(&self, g: &mut Inner) -> Result<(), String> {
+        if self.persist(g) {
+            Ok(())
+        } else {
+            Err("vaultSaveFailed".into())
+        }
     }
 
     pub fn status(&self) -> Value {
         let g = self.inner.lock();
         json!({
             "exists": g.file.is_some(),
+            "damaged": g.damaged,
             "unlocked": g.key.is_some(),
             "hint": g.file.as_ref().map(|f| f.hint.clone()).unwrap_or_default(),
             "count": g.data.as_ref().map(|d| d.entries.len()).unwrap_or(0),
@@ -263,11 +283,23 @@ impl Vault {
         if g.file.is_some() {
             return Err("vaultExists".into());
         }
+        // La bóveda que no se podía leer no se borra: se guarda aparte por si se puede recuperar.
+        if g.damaged {
+            let aside = self.path.with_file_name(format!("vault-danada-{}.json", now()));
+            std::fs::rename(&self.path, &aside).map_err(|_| "vaultSaveFailed")?;
+            g.damaged = false;
+        }
         g.file = Some(VaultFile { v: 1, hint: hint.chars().take(100).collect(), pw, rc, nonce: String::new(), data: String::new() });
         g.key = Some(dek);
         g.data = Some(Data { next: 1, ..Default::default() });
         g.last_use = now();
-        self.persist(&mut g);
+        // Sin guardar en el disco no se enseña la frase: sería de una bóveda que no existe.
+        if let Err(e) = self.save(&mut g) {
+            g.file = None;
+            g.key = None;
+            g.data = None;
+            return Err(e);
+        }
         Ok(phrase)
     }
 
@@ -303,8 +335,7 @@ impl Vault {
             f.pw = pw;
             f.hint = hint.chars().take(100).collect();
         }
-        self.persist(&mut g);
-        Ok(())
+        self.save(&mut g)
     }
 
     pub fn lock(&self) {
@@ -353,14 +384,12 @@ impl Vault {
 
     pub fn delete(&self, id: u64) -> Result<(), String> {
         self.with_data(|d| d.entries.retain(|e| e.id != id))?;
-        self.persist(&mut self.inner.lock());
-        Ok(())
+        self.save(&mut self.inner.lock())
     }
 
     pub fn remove_never(&self, host: &str) -> Result<(), String> {
         self.with_data(|d| d.never.retain(|h| h != host))?;
-        self.persist(&mut self.inner.lock());
-        Ok(())
+        self.save(&mut self.inner.lock())
     }
 
     /// Usuarios guardados para esta web (sin contraseñas).
@@ -414,7 +443,7 @@ impl Vault {
             }
         }
         if added > 0 {
-            self.persist(&mut g);
+            self.save(&mut g)?;
         }
         Ok((added, kept))
     }
@@ -477,8 +506,7 @@ impl Vault {
             }
             _ => {}
         }
-        self.persist(&mut g);
-        Ok(())
+        self.save(&mut g)
     }
 }
 
@@ -503,6 +531,25 @@ mod tests {
         assert_eq!(v.import(vec![item("a.com", "ana", "uno"), item("b.org", "luis", "tres")]), Ok((0, 1)));
         let m = v.matches("b.org").unwrap();
         assert_eq!(v.reveal(m[0]["id"].as_u64().unwrap()).unwrap(), "dos");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn boveda_ilegible_no_se_pierde() {
+        let dir = std::env::temp_dir().join(format!("sombra-vault-dan-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("vault.json"), b"{ esto no es una boveda").unwrap();
+        let v = Vault::new(&dir);
+        assert_eq!(v.status()["exists"], json!(false));
+        assert_eq!(v.status()["damaged"], json!(true));
+        // Crear una nueva aparta la vieja con otro nombre, sin borrarla.
+        v.create("contraseña-larga", "", "es").unwrap();
+        assert_eq!(v.status()["damaged"], json!(false));
+        let aparte: Vec<_> = std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.starts_with("vault-danada-")).collect();
+        assert_eq!(aparte.len(), 1);
+        assert_eq!(std::fs::read(dir.join(&aparte[0])).unwrap(), b"{ esto no es una boveda");
+        assert!(Vault::new(&dir).status()["exists"] == json!(true));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
