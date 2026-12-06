@@ -116,7 +116,9 @@ function tabDragStart(ev, b, id) {
     b.classList.remove('dragging');
     b.style.transform = '';
     tabDrag.id = null;
-    lastTabsKey = '';
+    // Solo se redibuja a la fuerza si se ha movido: si no, el botón pulsado desaparecería antes
+    // de su "click" y la pestaña no se activaría.
+    if (moved) lastTabsKey = '';
     renderTabs();
     // El "click" que sigue a soltar no debe activar la pestaña.
     setTimeout(() => { tabDrag.moved = false; }, 0);
