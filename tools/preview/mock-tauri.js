@@ -2,6 +2,7 @@
 (() => {
   const now = Math.floor(Date.now() / 1000);
   const state = {
+    version: "0.1.1", edition: "",
     tabs: [
       { id: 1, url: 'https://duckduckgo.com/?q=sombra', title: 'sombra en DuckDuckGo', loading: false, has_view: true, favicon: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR4nGO4F+xAEmIY1TCqYfhqAADKK3EQzpjpuQAAAABJRU5ErkJggg==' },
       { id: 2, url: 'https://es.wikipedia.org/wiki/Tor', title: 'Tor (red de anonimato) - Wikipedia', loading: true, has_view: true },

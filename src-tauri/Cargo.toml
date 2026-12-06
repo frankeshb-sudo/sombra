@@ -1,6 +1,6 @@
 [package]
 name = "sombra"
-version = "0.1.2"
+version = "0.1.4"
 description = "Sombra: navegador ligero y privado, sin publicidad, con Tor integrado"
 license = "GPL-3.0-or-later"
 edition = "2021"

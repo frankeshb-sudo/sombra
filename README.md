@@ -2,6 +2,8 @@
 
 Navegador **ligero y privado**: sin publicidad, con **Tor integrado**, elección de país y una puerta de control para que **cualquier IA** (Claude, ChatGPT, una IA local...) navegue por ti.
 
+**Descargar para Windows / Download for Windows:** [Microsoft Store](https://apps.microsoft.com/detail/9PHSFG7J33WX) (firmado por Microsoft y con actualizaciones automáticas / signed by Microsoft, with automatic updates) · [instalador en GitHub / GitHub installer](https://github.com/frankeshb-sudo/sombra/releases/latest)
+
 > Versión 0.1 (primera prueba). Licencia **GPL-3.0-or-later**: libre y gratis. Quien lo modifique y lo comparta tiene que publicar su código.
 
 ## Qué hace
@@ -49,7 +51,7 @@ Navegador **ligero y privado**: sin publicidad, con **Tor integrado**, elección
 
 3. Dile a la IA: *"Entra en tal web a través de Sombra y..."*. La primera vez Sombra te pedirá permiso.
 
-**Otras IAs o programas propios:** API HTTP en `http://127.0.0.1:<puerto>/v1/<acción>` (POST JSON) con la cabecera `Authorization: Bearer <token>`. Puerto y token están en `%LOCALAPPDATA%\Sombra\control.json` (instalado desde la Microsoft Store: `%LOCALAPPDATA%\Packages\<paquete de Sombra>\LocalCache\Local\Sombra\control.json`; Linux: `~/.local/share/Sombra/control.json`). Acciones: `status, open, read, click, type, select, scroll, back, forward, reload, tabs, switch_tab, close_tab, country, new_identity`.
+**Otras IAs o programas propios:** API HTTP en `http://127.0.0.1:<puerto>/v1/<acción>` (POST JSON) con la cabecera `Authorization: Bearer <token>`. Puerto y token están en `%LOCALAPPDATA%\Sombra\control.json` (versión de la Microsoft Store en un equipo donde nunca se instaló la versión de GitHub: `%LOCALAPPDATA%\Packages\<paquete de Sombra>\LocalCache\Local\Sombra\control.json`; Linux: `~/.local/share/Sombra/control.json`). Acciones: `status, open, read, click, type, select, scroll, back, forward, reload, tabs, switch_tab, close_tab, country, new_identity`.
 
 Reglas de seguridad (para todas las IAs): las **contraseñas** y los **CAPTCHA** los pone el usuario; **enviar formularios** necesita su permiso.
 
@@ -80,14 +82,14 @@ Instalador (opcional): `cargo install tauri-cli --version "^2"` y luego `cargo t
 
 ## Instalador y firma de código / Installer and code signing
 
-**De momento el instalador de Windows no está firmado.** Por eso Windows puede avisar o bloquearlo:
+**La versión de la [Microsoft Store](https://apps.microsoft.com/detail/9PHSFG7J33WX) va firmada por Microsoft** y Windows no la bloquea. **El instalador de GitHub no está firmado.** Por eso Windows puede avisar o bloquearlo:
 
 - **«Windows protegió su PC»** (SmartScreen): pulsa **Más información → Ejecutar de todas formas**.
 - **«El Control inteligente de aplicaciones bloqueó…»** (Windows 11): este aviso no se puede saltar; bloquea cualquier programa sin firma. Para instalar Sombra hay que desactivar el Control inteligente de aplicaciones (Seguridad de Windows → Control de aplicaciones y navegador), algo que decides tú: al desactivarlo, Windows deja de bloquear cualquier programa sin firma, no solo Sombra.
 
-Es lo normal en programas nuevos sin certificado. El código completo está en este repositorio para que cualquiera pueda revisarlo. Estoy buscando una forma de distribuirlo firmado (por ejemplo, en la Microsoft Store).
+Es lo normal en programas nuevos sin certificado. El código completo está en este repositorio para que cualquiera pueda revisarlo. Si no quieres tocar nada de esto, instala Sombra desde la Microsoft Store.
 
-*The Windows installer is not code-signed yet. SmartScreen will show "Windows protected your PC" (click "More info → Run anyway"), and Windows 11 Smart App Control blocks unsigned programs.*
+*The [Microsoft Store](https://apps.microsoft.com/detail/9PHSFG7J33WX) version is signed by Microsoft. The GitHub installer is not code-signed. SmartScreen will show "Windows protected your PC" (click "More info → Run anyway"), and Windows 11 Smart App Control blocks unsigned programs.*
 
 - **Quién compila:** solo GitHub Actions, a partir del código de este repositorio (`.github/workflows/windows.yml`). Nada se compila a mano ni desde un equipo personal, así que el instalador corresponde exactamente a este código.
 - **Mantenedor:** [frankeshb-sudo](https://github.com/frankeshb-sudo).
