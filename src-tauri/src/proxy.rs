@@ -88,8 +88,8 @@ async fn handle(mut s: TcpStream, sh: Arc<Shared>, private: bool) -> anyhow::Res
     // abierto por ti nunca puede apuntar a tu red local (DNS rebinding).
     // AutoFirma (modo normal): tras abrirla, la web le habla en este PC, solo por los puertos
     // que iban en el enlace afirma://. Nunca a los puertos del propio Sombra.
-    let afirma_ok = !private && is_loopback(&host) && sh.afirma_port(port) && !own_port(port);
-    let local_ok = afirma_ok || !private && is_local(&host) && sh.local_opened_by_user(&host) && !(is_loopback(&host) && own_port(port));
+    let afirma_ok = !private && is_loopback(&host) && sh.afirma_port(port) && !own_port(port) && crate::localport::autofirma_listens(port);
+    let local_ok = afirma_ok || !private && is_local(&host) && sh.local_opened_by_user(&host, port) && !(is_loopback(&host) && own_port(port));
     if is_local(&host) && !local_ok {
         sh.note_net_fail(&host, "local");
         sh.stats.leaks_blocked.fetch_add(1, Ordering::Relaxed);
@@ -116,7 +116,7 @@ async fn handle(mut s: TcpStream, sh: Arc<Shared>, private: bool) -> anyhow::Res
     // Modo solo HTTPS: nada sale sin cifrar (puerto 80) salvo las webs que el usuario ha
     // aceptado abrir así. Los .onion ya van cifrados de punta a punta dentro de Tor.
     // Excepción: los certificados que el navegador descarga solo (ver `cert_download`).
-    if port == 80 && !host.ends_with(".onion") && !is_local(&host) && !cert_download(&host) && sh.settings.lock().https_only && !sh.http_allowed(&host) {
+    if port == 80 && !host.ends_with(".onion") && !is_local(&host) && !cert_download(&host) && sh.settings.lock().https_only && !sh.http_allowed(&host, private) {
         sh.note_net_fail(&host, "http");
         sh.stats.page_blocked.fetch_add(1, Ordering::Relaxed);
         reply(&mut s, REP_NOT_ALLOWED).await?;
@@ -196,11 +196,11 @@ pub fn is_local(host: &str) -> bool {
         return true;
     }
     match h.trim_matches(|c| c == '[' || c == ']').parse::<IpAddr>() {
-        Ok(IpAddr::V4(v4)) => local_v4(v4),
+        Ok(IpAddr::V4(v4)) => local_v4(v4) || crate::localport::is_own_network(IpAddr::V4(v4)),
         // Una IPv4 escrita dentro de una IPv6 (::ffff:192.168.1.1) es esa misma IPv4.
         Ok(IpAddr::V6(v6)) => match v6.to_ipv4_mapped() {
-            Some(v4) => local_v4(v4),
-            None => v6.is_loopback() || v6.is_unspecified() || (v6.segments()[0] & 0xfe00) == 0xfc00 || (v6.segments()[0] & 0xffc0) == 0xfe80,
+            Some(v4) => local_v4(v4) || crate::localport::is_own_network(IpAddr::V4(v4)),
+            None => v6.is_loopback() || v6.is_unspecified() || (v6.segments()[0] & 0xfe00) == 0xfc00 || (v6.segments()[0] & 0xffc0) == 0xfe80 || crate::localport::is_own_network(IpAddr::V6(v6)),
         },
         Err(_) => false,
     }

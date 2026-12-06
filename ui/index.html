@@ -5,6 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sombra</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -41,6 +42,7 @@
     </div>
     <div id="bookmarks"></div>
     <div id="alerts"></div>
+    <div id="fs-note" class="hidden" role="status"></div>
     <div id="downloads" class="hidden"></div>
   </header>
 
@@ -219,6 +221,7 @@
             <h3 data-t="vUnlockTitle"></h3>
             <form id="vu-form" autocomplete="off"><input id="vu-pass" type="password" class="field" data-t-ph="vMaster"></form>
             <p id="vu-hint" class="muted small"></p>
+            <p class="muted small" data-t="vMasterOnlyHere"></p>
             <div class="btns"><button id="vu-go" class="btn primary" data-t="vUnlock"></button><button id="vu-forgot" class="btn" data-t="vForgot"></button></div>
             <p id="vu-err" class="err hidden"></p>
           </section>

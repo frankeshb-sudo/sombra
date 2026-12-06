@@ -180,9 +180,14 @@ function renderTabs() {
     $('hw-text').textContent = t('hwText', { host: hostOf(a.url) });
     $('hw-url').textContent = a.url;
   }
-  if (!editingAddr) $('addr').value = a && (a.has_view || warn) ? a.url : '';
+  // Páginas de Sombra (Ajustes, Historial, Contraseñas): la barra lo dice. Una web no puede
+  // escribir en la barra, así que una pantalla de contraseñas falsa nunca lleva «Sombra · …».
+  document.body.classList.toggle('internal-page', !!pageOpen);
+  if (!editingAddr) $('addr').value = pageOpen ? 'Sombra · ' + t(pageOpen) : a && (a.has_view || warn) ? a.url : '';
   const isHttps = a && a.url.startsWith('https://');
-  $('addr-lock').style.color = !a || (!a.has_view && !warn) ? 'var(--muted)' : isHttps ? 'var(--ok)' : 'var(--warn)';
+  // Certificado no válido aceptado en esta web: aviso, nunca verde.
+  const certBad = !!(a && a.cert_bad && (() => { try { return new URL(a.url).hostname === a.cert_bad; } catch { return false; } })());
+  $('addr-lock').style.color = !a || (!a.has_view && !warn) ? 'var(--muted)' : isHttps && !certBad ? 'var(--ok)' : 'var(--warn)';
   const marked = a && S.bookmarks.some(b => b.url === a.url);
   $('btn-star').classList.toggle('on', !!marked);
   document.title = a && a.has_view ? (a.title || 'Sombra') + ' · Sombra' : 'Sombra';
@@ -354,6 +359,7 @@ function openPage(which) {
   $('view-history').classList.toggle('hidden', which !== 'history');
   $('view-passwords').classList.toggle('hidden', which !== 'passwords');
   $('page-title').textContent = t(which);
+  lastTabsKey = null; renderTabs();
   reportRect();
   if (which === 'settings') fillSettings();
   if (which === 'history') loadHistory();
@@ -364,6 +370,7 @@ function closePage() {
   if (pageOpen === 'passwords') clearVaultForms();
   pageOpen = null;
   $('page').classList.add('hidden');
+  lastTabsKey = null; renderTabs();
   reportRect();
 }
 
@@ -690,11 +697,17 @@ async function loadVault() {
 }
 let clipTimer = null;
 async function copyPass(p) {
-  try { await navigator.clipboard.writeText(p); } catch { return; }
+  // Windows: Sombra copia sin historial (Win+V) ni nube y lo borra a los 30 s si sigue ahí.
+  let native = true;
+  try { await invoke('copy_secret', { text: p }); } catch (e) {
+    if (String(e) !== 'unsupported') return showAlert('notice', errText(e), [[t('ok'), '', null]]);
+    native = false;
+    try { await navigator.clipboard.writeText(p); } catch { return; }
+  }
   const m = $('vm-msg'); m.textContent = t('vCopied'); m.classList.remove('hidden');
   clearTimeout(clipTimer);
   // El portapapeles se vacía a los 30 s para que la contraseña no se quede ahí.
-  clipTimer = setTimeout(() => { navigator.clipboard.writeText('').catch(() => {}); m.classList.add('hidden'); }, 30000);
+  clipTimer = setTimeout(() => { if (!native) navigator.clipboard.writeText('').catch(() => {}); m.classList.add('hidden'); }, 30000);
 }
 function genPassword(len, sym) {
   const sets = ['abcdefghijkmnopqrstuvwxyz', 'ABCDEFGHJKLMNPQRSTUVWXYZ', '23456789'];
@@ -843,7 +856,12 @@ $('btn-settings').onclick = () => (pageOpen === 'settings' ? closePage() : openP
 $('btn-history').onclick = () => (pageOpen === 'history' ? closePage() : openPage('history'));
 $('page-close').onclick = closePage;
 $('country').onchange = (e) => invoke('set_country', { code: e.target.value || null }).then(refresh).catch(err => showAlert('notice', errText(err), [[t('ok'), '', null]]));
-$('btn-newid').onclick = () => invoke('new_identity').then(refreshLogs);
+$('btn-newid').onclick = () => {
+  const run = () => invoke('new_identity').then(refreshLogs, e => showAlert('notice', errText(e), [[t('ok'), '', null]]));
+  // Cierra las pestañas Sombra: se pregunta antes (solo si hay alguna).
+  if (!(S.tabs || []).some(x => x.private)) return run();
+  showAlert('approval', t('newIdConfirm'), [[t('newId'), '', run], [t('cancel'), 'no', null]]);
+};
 $('btn-checkip').onclick = () => { closePage(); invoke('new_tab', { url: 'https://check.torproject.org/', private: true }); };
 $('t-block').onchange = (e) => invoke('set_blocking', { enabled: e.target.checked }).then(refresh);
 $('t-ai').onchange = (e) => invoke('set_control', { enabled: e.target.checked }).then(refresh).then(refreshLogs);
@@ -1069,7 +1087,12 @@ function renderDownloads(list) {
 listen('downloads', (ev) => renderDownloads(ev.payload || []));
 invoke('downloads_list').then(renderDownloads).catch(() => {});
 // Pantalla completa de una página: detrás solo negro (si quedan bordes, no se ve la interfaz).
-listen('fullscreen', (ev) => document.documentElement.classList.toggle('fs', !!ev.payload));
+listen('fullscreen', (ev) => { document.documentElement.classList.toggle('fs', !!ev.payload); if (!ev.payload) $('fs-note').classList.add('hidden'); });
+let fsNoteT = null;
+listen('fs-note', (ev) => {
+  const n = $('fs-note'); n.textContent = t('fsNote', { host: ev.payload || '' }); n.classList.remove('hidden');
+  clearTimeout(fsNoteT); fsNoteT = setTimeout(() => n.classList.add('hidden'), 4000);
+});
 
 listen('tabs', (ev) => { if (!S) return; S.tabs = ev.payload.list; S.active = ev.payload.active; renderTabs(); updateFillSoon(); });
 listen('log', () => { if (!$('panel').classList.contains('hidden')) refreshLogs(); });
@@ -1093,8 +1116,12 @@ listen('notice', (ev) => {
   // Certificado o AutoFirma en modo Sombra: se ofrece abrir la misma web en una pestaña normal.
   // El mismo aviso ya a la vista: no se repite.
   if ([...$('alerts').querySelectorAll('.alert.notice .msg')].some(m => m.textContent === msg)) return;
-  const btns = [[t('ok'), '', null]];
-  if (p && /^https?:/.test(p.url || '')) btns.unshift([t('openNormal'), 'primary', () => invoke('new_tab', { url: p.url, private: false })]);
+  // Salir de Tor nunca es lo propuesto: «Aceptar» es el botón principal y se abre solo la
+  // portada de la web (Sombra ya quita el resto de la dirección).
+  const btns = [[t('ok'), 'primary', null]];
+  // Un .onion que una web normal quiso abrir: solo si tú lo pides, y en una pestaña Sombra.
+  if (p && p.code === 'onionFromWeb' && /^https?:/.test(p.url || '')) btns.push([t('openSombra'), '', () => invoke('new_tab', { url: p.url, private: true })]);
+  else if (p && /^https?:/.test(p.url || '')) btns.push([t('openNormal'), '', () => invoke('new_tab', { url: p.url, private: false })]);
   showAlert('notice', msg, btns);
 });
 listen('ai-activity', () => refresh());

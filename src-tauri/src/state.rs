@@ -40,6 +40,9 @@ pub struct TabInfo {
     /// La web no se pudo abrir: motivo ("dns", "connect", "timeout", "offline", "tor"...) y
     /// Sombra muestra su propia página de error en lugar de la del motor. Vacío si no hay error.
     pub error: String,
+    /// Web con un certificado no válido en esta pestaña (el motor mostró su aviso y puede que
+    /// el usuario haya seguido): el candado no se pone verde para ella. Vacío si no hay.
+    pub cert_bad: String,
 }
 
 #[derive(Default)]
@@ -305,7 +308,7 @@ pub struct Shared {
     /// Direcciones locales (router, localhost...) que el usuario ha abierto él mismo desde la
     /// interfaz (barra, favoritos, accesos). Una web no puede añadirlas abriendo una ventana.
     /// Solo en memoria.
-    user_local: RwLock<HashMap<String, std::time::Instant>>,
+    user_local: RwLock<HashMap<(String, u16), std::time::Instant>>,
     pub logs: Mutex<Vec<LogEntry>>,
     pub settings: Mutex<Settings>,
     pub bookmarks: Mutex<Vec<Bookmark>>,
@@ -315,8 +318,9 @@ pub struct Shared {
     pub app: OnceLock<AppHandle>,
     pub data_dir: PathBuf,
     pub vault: crate::vault::Vault,
-    /// Webs que el usuario ha decidido abrir sin cifrar (solo mientras Sombra está abierto).
-    pub http_ok: Mutex<HashSet<String>>,
+    /// Webs que el usuario ha decidido abrir sin cifrar (solo mientras Sombra está abierto):
+    /// (modo Sombra, web exacta).
+    pub http_ok: Mutex<HashSet<(bool, String)>>,
     /// Webs que ya sabemos que tienen https (solo mientras Sombra está abierto).
     pub https_known: Mutex<HashSet<String>>,
     /// AutoFirma: hasta cuándo y por qué puertos puede la web hablar con ella (ver start_afirma).
@@ -424,8 +428,13 @@ impl Shared {
     }
 
     /// ¿Ha aceptado el usuario abrir esta web (o su dominio) sin cifrar?
-    pub fn http_allowed(&self, host: &str) -> bool {
-        self.http_ok.lock().iter().any(|a| host == a || host.ends_with(&format!(".{a}")))
+    /// Solo esa web (con o sin «www.») y en el mismo modo: nunca sus subdominios ni el
+    /// resto de un dominio (aceptar `www.com` no abre todo `.com`).
+    pub fn http_allowed(&self, host: &str, private: bool) -> bool {
+        let host = host.trim_end_matches('.').to_ascii_lowercase();
+        // «www.» se ignora solo si lo que queda sigue siendo una web (con punto): www.com ≠ com.
+        let bare = |h: &str| -> String { h.strip_prefix("www.").filter(|r| r.contains('.')).unwrap_or(h).to_string() };
+        self.http_ok.lock().iter().any(|(p, a)| *p == private && (a == &host || bare(a) == bare(&host)))
     }
 
     /// Hosts de las webs abiertas en las pestañas: nunca se bloquean.
@@ -433,18 +442,30 @@ impl Shared {
         self.top_hosts.read().contains(host)
     }
 
-    /// Se puede llegar a esta dirección local: la has abierto tú y sigue abierta en una pestaña.
-    pub fn local_opened_by_user(&self, host: &str) -> bool {
+    /// Se puede llegar a esta dirección local y puerto: la has abierto tú y sigue abierta en una
+    /// pestaña. Solo ese puerto: abrir localhost:3000 no deja a las webs llegar a localhost:5432.
+    pub fn local_opened_by_user(&self, host: &str, port: u16) -> bool {
         let host = host.trim_end_matches('.').to_ascii_lowercase();
-        self.user_local.read().contains_key(&host) && self.top_hosts.read().contains(&host)
+        self.user_local.read().contains_key(&(host.clone(), port)) && self.top_hosts.read().contains(&host)
     }
 
-    /// El usuario abre esta URL desde la interfaz: si es una dirección local, queda permitida.
+    /// El usuario abre esta URL desde la interfaz: si es una dirección local, queda permitida
+    /// en su puerto (sin puerto escrito: 80 y 443, porque Sombra prueba https y el router
+    /// puede pasar a http).
     pub fn user_opens(&self, url: &str) {
-        if let Some(h) = url::Url::parse(url).ok().and_then(|u| u.host_str().map(|h| h.trim_end_matches('.').to_ascii_lowercase())) {
-            if crate::proxy::is_local(&h) {
-                self.user_local.write().insert(h, std::time::Instant::now());
-            }
+        let Ok(u) = url::Url::parse(url) else { return };
+        let Some(h) = u.host_str().map(|h| h.trim_end_matches('.').to_ascii_lowercase()) else { return };
+        if !crate::proxy::is_local(&h) {
+            return;
+        }
+        let ports: Vec<u16> = match u.port() {
+            Some(p) => vec![p],
+            None => vec![80, 443],
+        };
+        let now = std::time::Instant::now();
+        let mut g = self.user_local.write();
+        for p in ports {
+            g.insert((h.clone(), p), now);
         }
     }
 
@@ -459,7 +480,7 @@ impl Shared {
         // Una dirección local deja de estar permitida al cerrar su última pestaña: después, una
         // web no puede volver a llevarte a ella con una redirección. (Margen de 30 s para la que
         // acabas de abrir y aún no ha llegado a su pestaña.)
-        self.user_local.write().retain(|h, t| set.contains(h) || t.elapsed() < Duration::from_secs(30));
+        self.user_local.write().retain(|(h, _), t| set.contains(h) || t.elapsed() < Duration::from_secs(30));
         *self.top_hosts.write() = set;
     }
 
@@ -912,7 +933,7 @@ mod tests {
 
     #[test]
     fn sesion_solo_normales() {
-        let tab = |id, url: &str, private| super::TabInfo { id, url: url.into(), title: format!("t{id}"), loading: false, has_view: true, https_warn: false, private, favicon: String::new(), error: String::new() };
+        let tab = |id, url: &str, private| super::TabInfo { id, url: url.into(), title: format!("t{id}"), loading: false, has_view: true, https_warn: false, private, favicon: String::new(), error: String::new(), cert_bad: String::new() };
         let list = vec![tab(1, "https://a.es/", false), tab(2, "https://secreto.onion/", true), tab(3, "", false), tab(4, "http://b.es/x", false)];
         let s = super::session_of(&list, Some(4));
         assert_eq!(s.tabs.iter().map(|t| t.url.as_str()).collect::<Vec<_>>(), ["https://a.es/", "http://b.es/x"]);
@@ -943,6 +964,36 @@ mod tests {
         assert!(!serde_json::to_string(&s).unwrap().contains("secreto"));
         let viejo: super::Settings = serde_json::from_str(r#"{"js_allow":["secreto.onion"]}"#).unwrap();
         assert!(viejo.js_allow.is_empty());
+    }
+
+    #[test]
+    fn red_local_solo_el_puerto_abierto() {
+        let dir = std::env::temp_dir().join(format!("sombra-local-{}", std::process::id()));
+        let sh = super::Shared::new(dir.clone());
+        sh.user_opens("http://localhost:3000/");
+        sh.user_opens("http://192.168.1.1/");
+        sh.top_hosts.write().extend(["localhost".to_string(), "192.168.1.1".to_string()]);
+        assert!(sh.local_opened_by_user("localhost", 3000));
+        assert!(!sh.local_opened_by_user("localhost", 5432), "otro puerto del mismo PC, no");
+        assert!(sh.local_opened_by_user("192.168.1.1", 80));
+        assert!(sh.local_opened_by_user("192.168.1.1", 443));
+        assert!(!sh.local_opened_by_user("192.168.1.1", 8080));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn sin_cifrar_solo_esa_web_y_ese_modo() {
+        let dir = std::env::temp_dir().join(format!("sombra-http-{}", std::process::id()));
+        let sh = super::Shared::new(dir.clone());
+        sh.http_ok.lock().insert((false, "www.com".into()));
+        sh.http_ok.lock().insert((false, "viejo.es".into()));
+        assert!(sh.http_allowed("www.com", false));
+        assert!(!sh.http_allowed("com", false));
+        assert!(!sh.http_allowed("google.com", false), "aceptar www.com no abre todo .com");
+        assert!(sh.http_allowed("www.viejo.es", false));
+        assert!(!sh.http_allowed("sub.viejo.es", false));
+        assert!(!sh.http_allowed("viejo.es", true), "el permiso no pasa al modo Sombra");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

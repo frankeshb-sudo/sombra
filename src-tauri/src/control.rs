@@ -294,11 +294,41 @@ fn summarize(a: &Value) -> String {
     c.to_string().chars().take(160).collect()
 }
 
-fn tab_arg(sh: &Shared, a: &Value) -> anyhow::Result<u32> {
-    if let Some(t) = a.get("tab").and_then(|v| v.as_u64()) {
-        return Ok(t as u32);
+/// Pestañas que puede manejar la IA: las que abrió ella y las que el usuario le ha dejado.
+/// Las demás (el banco o el correo con tu sesión abierta) piden permiso la primera vez, y las
+/// pestañas Sombra que no abrió ella ni se le enseñan: una web no puede engañarla para leerlas.
+static AI_TABS: parking_lot::Mutex<Vec<u32>> = parking_lot::Mutex::new(Vec::new());
+
+fn ai_can_see(sh: &Shared, id: u32) -> bool {
+    AI_TABS.lock().contains(&id) || !tabs::tab_private(sh, id)
+}
+
+/// Lista de pestañas para la IA: sin las pestañas Sombra que no abrió ella.
+fn ai_tabs_list(sh: &Shared) -> Value {
+    let ai = AI_TABS.lock().clone();
+    let list: Vec<Value> = sh.tabs.lock().list.iter().filter(|t| !t.private || ai.contains(&t.id)).filter_map(|t| serde_json::to_value(t).ok()).collect();
+    json!(list)
+}
+
+async fn tab_arg(ctx: &Ctx, client: &str, a: &Value) -> anyhow::Result<u32> {
+    let sh = &ctx.sh;
+    let id = match a.get("tab").and_then(|v| v.as_u64()) {
+        Some(t) => t as u32,
+        None => tabs::active_id(sh).ok_or_else(|| anyhow::anyhow!("no hay pestaña activa"))?,
+    };
+    if AI_TABS.lock().contains(&id) {
+        return Ok(id);
     }
-    tabs::active_id(sh).ok_or_else(|| anyhow::anyhow!("no hay pestaña activa"))
+    if !sh.tabs.lock().list.iter().any(|t| t.id == id) || !ai_can_see(sh, id) {
+        anyhow::bail!("Esa pestaña no existe o no está disponible. Abre una nueva con open y new_tab: true.");
+    }
+    let host = url::Url::parse(&current_url(sh, id)).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_default();
+    let ok = sh.ask_user("aiTab", json!({ "client": client, "host": host }), format!("«{client}» quiere usar tu pestaña de {host}. ¿Lo permites?")).await;
+    if !ok {
+        anyhow::bail!("El usuario no ha dejado usar esa pestaña. Abre una nueva con open y new_tab: true.");
+    }
+    AI_TABS.lock().push(id);
+    Ok(id)
 }
 
 fn id_arg(a: &Value) -> anyhow::Result<u64> {
@@ -311,8 +341,8 @@ async fn run(ctx: &Ctx, client: &str, action: &str, a: &Value) -> anyhow::Result
         "status" => Ok(json!({
             "ok": true,
             "tor": sh.tor.status(),
-            "tabs": sh.tabs.lock().list,
-            "active": tabs::active_id(sh),
+            "tabs": ai_tabs_list(sh),
+            "active": tabs::active_id(sh).filter(|id| ai_can_see(sh, *id)),
         })),
         "open" => {
             let url = a.get("url").and_then(|v| v.as_str()).ok_or_else(|| anyhow::anyhow!("falta 'url'"))?;
@@ -321,9 +351,11 @@ async fn run(ctx: &Ctx, client: &str, action: &str, a: &Value) -> anyhow::Result
                 anyhow::bail!("Demasiadas pestañas abiertas ({MAX_AI_TABS}). Cierra alguna con close_tab.");
             }
             let id = if a.get("new_tab").and_then(|v| v.as_bool()).unwrap_or(false) || tabs::active_id(sh).is_none() {
-                tabs::new_tab(app, sh, None).await?
+                let id = tabs::new_tab(app, sh, None).await?;
+                AI_TABS.lock().push(id);
+                id
             } else {
-                tab_arg(sh, a)?
+                tab_arg(ctx, client, a).await?
             };
             tabs::activate(app, sh, id);
             tabs::navigate(app, sh, id, url).await?;
@@ -332,12 +364,12 @@ async fn run(ctx: &Ctx, client: &str, action: &str, a: &Value) -> anyhow::Result
             Ok(json!({ "ok": true, "tab": id, "page": page }))
         }
         "read" => {
-            let id = tab_arg(sh, a)?;
+            let id = tab_arg(ctx, client, a).await?;
             let max = a.get("max_chars").and_then(|v| v.as_u64()).unwrap_or(8000).min(60000);
             Ok(json!({ "ok": true, "tab": id, "page": read(ctx, id, max).await? }))
         }
         "click" => {
-            let id = tab_arg(sh, a)?;
+            let id = tab_arg(ctx, client, a).await?;
             let el = id_arg(a)?;
             let info = tabs::eval_tab(app, id, probe_js(el)).await?;
             if info.get("exists").and_then(|v| v.as_bool()) != Some(true) {
@@ -356,7 +388,7 @@ async fn run(ctx: &Ctx, client: &str, action: &str, a: &Value) -> anyhow::Result
             Ok(json!({ "ok": true, "tab": id, "url": current_url(sh, id) }))
         }
         "type" => {
-            let id = tab_arg(sh, a)?;
+            let id = tab_arg(ctx, client, a).await?;
             let el = id_arg(a)?;
             let text = a.get("text").and_then(|v| v.as_str()).unwrap_or("");
             let info = tabs::eval_tab(app, id, probe_js(el)).await?;
@@ -405,7 +437,7 @@ async fn run(ctx: &Ctx, client: &str, action: &str, a: &Value) -> anyhow::Result
             Ok(json!({ "ok": true, "result": r }))
         }
         "select" => {
-            let id = tab_arg(sh, a)?;
+            let id = tab_arg(ctx, client, a).await?;
             let el = id_arg(a)?;
             let v = a.get("value").and_then(|v| v.as_str()).unwrap_or("");
             // Igual que en "type": a un campo de contraseña no se le pone nada desde aquí.
@@ -419,13 +451,13 @@ async fn run(ctx: &Ctx, client: &str, action: &str, a: &Value) -> anyhow::Result
             Ok(json!({ "ok": true, "result": tabs::eval_tab(app, id, select_js(el, v)).await? }))
         }
         "scroll" => {
-            let id = tab_arg(sh, a)?;
+            let id = tab_arg(ctx, client, a).await?;
             let dy = a.get("dy").and_then(|v| v.as_i64()).unwrap_or(600);
             tabs::eval_tab(app, id, format!("(() => {{ window.scrollBy(0, {dy}); return 'ok'; }})()")).await?;
             Ok(json!({ "ok": true }))
         }
         "back" | "forward" | "reload" => {
-            let id = tab_arg(sh, a)?;
+            let id = tab_arg(ctx, client, a).await?;
             let js = match action {
                 "back" => "history.back()",
                 "forward" => "history.forward()",
@@ -435,14 +467,14 @@ async fn run(ctx: &Ctx, client: &str, action: &str, a: &Value) -> anyhow::Result
             tabs::wait_loaded(sh, id, 30).await;
             Ok(json!({ "ok": true, "url": current_url(sh, id) }))
         }
-        "tabs" => Ok(json!({ "ok": true, "tabs": sh.tabs.lock().list, "active": tabs::active_id(sh) })),
+        "tabs" => Ok(json!({ "ok": true, "tabs": ai_tabs_list(sh), "active": tabs::active_id(sh).filter(|id| ai_can_see(sh, *id)) })),
         "switch_tab" => {
-            let id = tab_arg(sh, a)?;
+            let id = tab_arg(ctx, client, a).await?;
             tabs::activate(app, sh, id);
             Ok(json!({ "ok": true }))
         }
         "close_tab" => {
-            let id = tab_arg(sh, a)?;
+            let id = tab_arg(ctx, client, a).await?;
             tabs::close(app, sh, id).await?;
             Ok(json!({ "ok": true }))
         }
@@ -490,6 +522,9 @@ fn read_js(max: u64) -> String {
         r#"(() => {{ try {{
   const els = [...document.querySelectorAll('a[href],button,input,select,textarea,[role=button],[role=link],[role=checkbox],[role=tab],[contenteditable=true],summary')];
   const out = []; let i = 0;
+  // Contraseña: también si lo fue (botón «mostrar contraseña») o lo parece por su nombre.
+  const isPw = e => {{ if (e.type === 'password') e.setAttribute('data-sombra-pw', '1'); return e.type === 'password' || e.hasAttribute('data-sombra-pw') || /password/i.test(e.autocomplete || '') || /passw|pwd|contrase|clave/i.test((e.name || '') + ' ' + (e.id || '')); }};
+  document.querySelectorAll('input[type=password]').forEach(isPw);
   document.querySelectorAll('[data-sombra-id]').forEach(e => e.removeAttribute('data-sombra-id'));
   for (const e of els) {{
     const r = e.getBoundingClientRect(); const st = getComputedStyle(e);
@@ -500,7 +535,7 @@ fn read_js(max: u64) -> String {
     const o = {{ id: i, tag: e.tagName.toLowerCase() }};
     if (e.type) o.type = e.type;
     if (lab) o.label = lab.slice(0, 80);
-    const t = (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA') ? (e.type === 'password' ? (e.value ? '(rellenado)' : '') : e.value) : e.innerText;
+    const t = (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA') ? (isPw(e) ? (e.value ? '(rellenado)' : '') : e.value) : e.innerText;
     if (t && t.trim()) o.text = t.trim().replace(/\s+/g, ' ').slice(0, 80);
     if (e.href) o.href = String(e.href).slice(0, 200);
     if (e.tagName === 'SELECT') o.options = [...e.options].slice(0, 30).map(x => x.value + '=' + x.text.trim().slice(0, 30));
@@ -524,7 +559,7 @@ fn probe_js(id: u64) -> String {
         r#"(() => {{ const e = {}; if (!e) return JSON.stringify({{ exists: false }});
   const form = e.form || e.closest('form');
   const isBtn = e.tagName === 'BUTTON' ? ((e.getAttribute('type') || 'submit').toLowerCase() === 'submit') : (e.tagName === 'INPUT' && ['submit','image'].includes(e.type));
-  return JSON.stringify({{ exists: true, password: e.tagName === 'INPUT' && e.type === 'password', submit: !!(form && isBtn), label: (e.innerText || e.value || e.getAttribute('aria-label') || '').trim().slice(0, 40) }});
+  return JSON.stringify({{ exists: true, password: e.tagName === 'INPUT' && (e.type === 'password' || e.hasAttribute('data-sombra-pw')), submit: !!(form && isBtn), label: (e.innerText || e.value || e.getAttribute('aria-label') || '').trim().slice(0, 40) }});
 }})()"#,
         el_js(id)
     )

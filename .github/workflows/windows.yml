@@ -17,36 +17,52 @@ concurrency:
   group: windows-${{ github.ref }}
   cancel-in-progress: true
 
+# Solo lectura: nada de lo que se ejecuta al compilar (dependencias, herramientas) puede
+# cambiar el repositorio. El permiso de escritura lo tiene solo el paso final de la Release.
+# Las acciones van fijadas a un commit concreto (no a una etiqueta que se pueda mover).
 permissions:
-  contents: write   # solo para adjuntar el instalador a la Release
+  contents: read
 
 jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false   # el token no se queda en el disco durante la compilación
 
       - name: Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
 
       - name: Caché de compilación
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
 
       - name: Compilar e instalador (NSIS)
-        run: npx --yes @tauri-apps/cli@2 build --bundles nsis
+        run: npx --yes @tauri-apps/cli@2.13.0 build --bundles nsis
+
+      # Sumas SHA-256: para comprobar que el instalador descargado es el que salió de aquí.
+      - name: Sumas de comprobación
+        shell: pwsh
+        run: |
+          Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe | ForEach-Object {
+            "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Set-Content -Encoding ascii src-tauri/target/release/bundle/nsis/SHA256SUMS.txt
+          Get-Content src-tauri/target/release/bundle/nsis/SHA256SUMS.txt
 
       - name: Guardar el instalador
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Sombra-Windows
-          path: src-tauri/target/release/bundle/nsis/*.exe
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/nsis/SHA256SUMS.txt
           if-no-files-found: error
 
       # Paquete para la Microsoft Store (la Store lo firma). La identidad sale de Partner Center →
@@ -90,7 +106,7 @@ jobs:
 
       - name: Guardar la captura de Windows
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Sombra-captura
           path: dist/captura-windows.png
@@ -98,14 +114,28 @@ jobs:
 
       - name: Guardar el paquete MSIX
         continue-on-error: true   # si falla, el instalador normal sigue saliendo
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Sombra-MSIX
           path: dist/*.msix
           if-no-files-found: error
 
-      - name: Publicar en Releases (solo con etiqueta v*)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+  # Release (solo con etiqueta v*): trabajo aparte, el único con permiso de escritura, y no
+  # compila ni ejecuta nada del proyecto: solo publica lo que salió del trabajo anterior.
+  release:
+    needs: windows
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          files: src-tauri/target/release/bundle/nsis/*.exe
+          name: Sombra-Windows
+          path: dist
+      - name: Publicar en Releases
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          files: |
+            dist/*.exe
+            dist/SHA256SUMS.txt
