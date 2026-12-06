@@ -90,6 +90,12 @@ async fn handle(mut s: TcpStream, sh: Arc<Shared>, private: bool) -> anyhow::Res
     // que iban en el enlace afirma://. Nunca a los puertos del propio Sombra.
     let afirma_ok = !private && is_loopback(&host) && sh.afirma_port(port) && !own_port(port) && crate::localport::autofirma_listens(port);
     let local_ok = afirma_ok || !private && is_local(&host) && sh.local_opened_by_user(&host, port) && !(is_loopback(&host) && own_port(port));
+    // La dirección de la propia interfaz de Sombra (tauri.localhost): el motor a veces la pide a
+    // la red al arrancar. Se rechaza igual, pero no es una web intentando nada: sin aviso.
+    if host.eq_ignore_ascii_case("tauri.localhost") {
+        reply(&mut s, REP_NOT_ALLOWED).await?;
+        return Ok(());
+    }
     if is_local(&host) && !local_ok {
         sh.note_net_fail(&host, "local");
         sh.stats.leaks_blocked.fetch_add(1, Ordering::Relaxed);

@@ -452,7 +452,18 @@ fn privacy_script(seed: u32, strict: bool, yt: bool, private: bool) -> String {
     }
     // Ventanas emergentes solo tras un clic o una tecla (como Chrome): una web o un anuncio no
     // puede abrir pestañas en bucle por su cuenta.
-    wrap(window, 'open', orig => function () { if (navigator.userActivation && !navigator.userActivation.isActive) return null; return orig.apply(this, arguments); });
+    // El motor da por «activa» una página recién abierta desde la barra, así que además hace falta
+    // un clic o una tecla de verdad (isTrusted) en esta página en los últimos 5 s.
+    // Reloj guardado antes que la web: si cambia performance.now no engaña a esta cuenta.
+    const now = performance.now.bind(performance);
+    let lastGesture = -1e9;
+    const gesture = e => { if (e.isTrusted) lastGesture = now(); };
+    for (const k of ['pointerdown', 'keydown', 'click', 'touchend']) addEventListener(k, gesture, true);
+    wrap(window, 'open', orig => function () {
+      if (navigator.userActivation && !navigator.userActivation.isActive) return null;
+      if (now() - lastGesture > 5000) return null;
+      return orig.apply(this, arguments);
+    });
     if (navigator.getBattery) hide(Navigator.prototype, 'getBattery');
     getter(Navigator.prototype, 'hardwareConcurrency', () => 4);
     getter(Navigator.prototype, 'deviceMemory', () => 8);
