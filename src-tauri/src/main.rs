@@ -8,8 +8,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod blocker;
+mod clip;
 mod control;
 mod doh;
+mod localport;
 mod downloads;
 mod import;
 mod proxy;
@@ -241,10 +243,34 @@ fn set_country(sh: Sh, code: Option<String>) -> Result<(), String> {
     Ok(())
 }
 
+/// Nueva identidad, como Tor Browser: circuitos nuevos no bastan (las cookies te delatarían).
+/// Se borran los datos de las pestañas Sombra, se cierran y se abre una limpia.
 #[tauri::command]
-fn new_identity(sh: Sh) {
+async fn new_identity(app: AppHandle, sh: Sh<'_>) -> Result<(), String> {
+    let ids: Vec<u32> = sh.tabs.lock().list.iter().filter(|t| t.private).map(|t| t.id).collect();
+    // Todas las pestañas Sombra comparten un perfil temporal: con borrarlo desde una basta.
+    // Se espera a que acabe antes de cerrarlas y abrir la nueva.
+    let mut cleared = false;
+    for id in &ids {
+        if tabs::clear_profile_and_wait(&app, *id).await {
+            cleared = true;
+            break;
+        }
+    }
+    for id in &ids {
+        let _ = tabs::close(&app, &sh, *id).await;
+    }
     sh.tor.new_identity();
-    sh.sec("newIdLog", json!({}), "Nueva identidad de Tor: circuitos nuevos".into());
+    sh.sec("newIdLog", json!({}), "Nueva identidad de Tor: circuitos nuevos y pestañas Sombra borradas".into());
+    // Si el motor no ha confirmado el borrado, no se abre sola una pestaña que podría heredar
+    // algo: se avisa y el usuario abre otra cuando quiera.
+    if !ids.is_empty() && !cleared {
+        return Err("newIdNotCleared".into());
+    }
+    if !ids.is_empty() {
+        tabs::new_tab_mode(&app, &sh, None, true).await.map_err(e2s)?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -372,13 +398,12 @@ fn refresh_js(app: &AppHandle, sh: &Arc<Shared>) {
 async fn allow_http(app: AppHandle, sh: Sh<'_>, id: u32) -> Result<(), String> {
     let url = sh.tabs.lock().list.iter().find(|t| t.id == id && t.https_warn).map(|t| t.url.clone()).ok_or("sin aviso")?;
     let u = url::Url::parse(&url).map_err(e2s)?;
-    let host = u.host_str().unwrap_or("").to_ascii_lowercase();
-    let host = host.strip_prefix("www.").unwrap_or(&host).to_string();
+    let host = u.host_str().unwrap_or("").trim_end_matches('.').to_ascii_lowercase();
     if host.is_empty() {
         return Err("web no válida".into());
     }
     sh.sec("httpAllowed", json!({ "host": host }), format!("Abierta sin cifrar (http): {host}"));
-    sh.http_ok.lock().insert(host);
+    sh.http_ok.lock().insert((tabs::tab_private(&sh, id), host));
     tabs::navigate(&app, &sh, id, &url).await.map_err(e2s)
 }
 
@@ -630,8 +655,7 @@ async fn page_privacy(app: AppHandle, sh: Sh<'_>) -> Result<Value, String> {
     };
     let tab_js = tabs::tab_js(id).unwrap_or(true);
     let mut v = if tab_js {
-        let key = &tabs::ENGINE.get().map(|e| e.fp_key.clone()).unwrap_or_default();
-        let js = format!("(() => {{ const s = window['{key}']; return s ? s.read() : JSON.stringify({{ fp: 0, kinds: {{}} }}); }})()");
+        let js = format!("(() => {{ const r = {}; return r === null ? JSON.stringify({{ fp: 0, kinds: {{}} }}) : r; }})()", tabs::fp_call("read"));
         tabs::eval_tab(&app, id, js).await.unwrap_or_else(|_| json!({ "fp": 0, "kinds": {} }))
     } else {
         // Sin JavaScript la web no puede intentar sacar la huella (y no se le pregunta nada).
@@ -728,7 +752,22 @@ fn active_host(app: &AppHandle, sh: &Shared) -> Option<(u32, String)> {
     if !matches!(url.scheme(), "http" | "https") {
         return None;
     }
+    // En una web sin cifrar (http) no se rellena: una red hostil puede servir una copia falsa
+    // de tu web (tras «abrir sin cifrar») y llevarse la contraseña. Salvo .onion (ya cifrado
+    // dentro de Tor) y tu red local (el router).
+    let h = url.host_str()?.trim_end_matches('.').to_ascii_lowercase();
+    if url.scheme() == "http" && !h.ends_with(".onion") && !proxy::is_local(&h) {
+        return None;
+    }
     Some((id, url.host_str()?.to_string()))
+}
+
+/// Copia una contraseña sin que Windows la guarde en el historial ni la suba a la nube, y la
+/// borra a los 30 s (ver clip.rs). Fuera de Windows devuelve "unsupported" y copia la interfaz.
+#[tauri::command]
+fn copy_secret(text: String) -> Result<(), String> {
+    let text = zeroize::Zeroizing::new(text);
+    clip::copy_secret(&text)
 }
 
 #[tauri::command]
@@ -801,8 +840,7 @@ async fn collect_creds(app: &AppHandle, sh: &Shared) {
         return;
     }
     let Some(host) = url.host_str().map(str::to_owned) else { return };
-    let key = tabs::ENGINE.get().map(|e| e.fp_key.clone()).unwrap_or_default();
-    let js = format!("(() => {{ const s = window['{key}']; return s ? s.take() : null; }})()");
+    let js = tabs::fp_call("take");
     let Ok(v) = tabs::eval_tab(app, id, js).await else { return };
     let Some(items) = v.get("items").and_then(Value::as_array) else { return };
     if items.is_empty() || v.get("host").and_then(Value::as_str) != Some(host.as_str()) {
@@ -986,6 +1024,7 @@ fn main() {
             vault_delete,
             vault_never_remove,
             vault_matches,
+            copy_secret,
             vault_fill,
             cred_answer,
             window_action,
@@ -1027,13 +1066,22 @@ fn main() {
                 let _ = sh.tor.set_country(Some(&c));
             }
 
-            // Bloqueo automático de las contraseñas.
+            // Bloqueo automático de las contraseñas: tras los minutos sin usar y, en Windows, en
+            // cuanto bloqueas el equipo (Win+L): quien llegue al PC no la encuentra abierta.
             let sh_v = sh.clone();
             tauri::async_runtime::spawn(async move {
+                let mut n = 0u32;
                 loop {
-                    tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+                    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                    n = n.wrapping_add(1);
+                    let unlocked = sh_v.vault.status().get("unlocked").and_then(|v| v.as_bool()) == Some(true);
+                    if unlocked && localport::session_locked() {
+                        sh_v.vault.lock();
+                        sh_v.emit("vault", sh_v.vault.status());
+                        continue;
+                    }
                     let mins = sh_v.settings.lock().vault_lock_min;
-                    if sh_v.vault.auto_lock(mins) {
+                    if n % 6 == 0 && sh_v.vault.auto_lock(mins) {
                         sh_v.emit("vault", sh_v.vault.status());
                     }
                 }
@@ -1648,7 +1696,7 @@ fn main() {
                         tokio::time::sleep(std::time::Duration::from_secs(3)).await;
                         log::warn!("SECTEST https 4 enlace a http desde una web: {}", estado(&sh2));
                         ir(app2.clone(), sh2.clone(), "http://httpforever.com/").await;
-                        sh2.http_ok.lock().insert("httpforever.com".into());
+                        sh2.http_ok.lock().insert((false, "httpforever.com".into()));
                         ir(app2.clone(), sh2.clone(), "http://httpforever.com/").await;
                         let id = tabs::active_id(&sh2).unwrap_or(0);
                         let r = tokio::time::timeout(std::time::Duration::from_secs(8), tabs::eval_tab(&app2, id, "(() => document.title + ' | ' + location.href)()".into())).await;
@@ -1796,12 +1844,6 @@ fn main() {
             });
 
             // 4) Ventana y la interfaz.
-            // Nombre totalmente aleatorio (solo letras) para que las webs no puedan reconocerlo.
-            let fp_key: String = {
-                use rand::Rng;
-                let mut r = rand::thread_rng();
-                (0..12).map(|_| (b'a' + r.gen_range(0..26)) as char).collect()
-            };
             let _ = tabs::ENGINE.set(tabs::Engine {
                 args: tabs::browser_args(proxy_port, fp_strict, level),
                 proxy_port,
@@ -1809,7 +1851,7 @@ fn main() {
                 normal_args: tabs::browser_args_normal(normal_port),
                 normal_port,
                 normal_dir: normal_dir.clone(),
-                fp_key,
+                // Distinta en cada modo: nada une una pestaña normal con una Sombra.
                 fp_seed: rand::random(),
             });
             // 5) Sesión anterior: las pestañas normales que había al cerrar. Solo se carga la

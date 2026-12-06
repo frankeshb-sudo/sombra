@@ -402,11 +402,13 @@ impl Vault {
     }
 
     /// Usuarios guardados para esta web (sin contraseñas).
+    /// No cuenta como usar la bóveda (no retrasa el bloqueo automático): se consulta en cada
+    /// carga de página, y una web que se recarga sola la mantendría abierta siempre.
     pub fn matches(&self, host: &str) -> Result<Vec<Value>, String> {
         let h = norm_host(host);
-        self.with_data(|d| {
-            d.entries.iter().filter(|e| same_site(&e.host, &h)).map(|e| json!({ "id": e.id, "user": e.user, "host": e.host })).collect()
-        })
+        let g = self.inner.lock();
+        let d = g.data.as_ref().ok_or("vaultLocked")?;
+        Ok(d.entries.iter().filter(|e| same_site(&e.host, &h)).map(|e| json!({ "id": e.id, "user": e.user, "host": e.host })).collect())
     }
 
     /// Usuario y contraseña para rellenar, solo si la entrada es de esta misma web.

@@ -19,10 +19,8 @@ pub struct Engine {
     pub normal_args: String,
     pub normal_port: u16,
     pub normal_dir: PathBuf,
-    /// Nombre aleatorio (por sesión) del contador anti-huella dentro de cada página.
-    pub fp_key: String,
-    /// Semilla aleatoria (por sesión) del ruido de canvas, WebGL y audio. Nunca se expone.
-    pub fp_seed: u32,
+    /// Semilla aleatoria (por sesión y modo) del ruido de canvas, WebGL y audio. Nunca se expone.
+    pub fp_seed: [u32; 2],
 }
 
 /// Linux con huella reforzada: las webs ven Safari en Mac. Es el mismo motor (WebKit), así que
@@ -113,12 +111,12 @@ pub fn js_allowed(sh: &Shared, u: &url::Url, private: bool) -> bool {
 
 /// ¿Hay que pasar esta dirección a https? Solo webs http normales: los .onion ya van cifrados
 /// dentro de Tor y la red local está bloqueada de todas formas.
-pub fn needs_upgrade(sh: &Shared, u: &url::Url) -> bool {
+pub fn needs_upgrade(sh: &Shared, u: &url::Url, private: bool) -> bool {
     if u.scheme() != "http" || !sh.settings.lock().https_only {
         return false;
     }
     let host = u.host_str().unwrap_or("").to_ascii_lowercase();
-    !host.is_empty() && !host.ends_with(".onion") && !crate::proxy::is_local(&host) && !sh.http_allowed(&host)
+    !host.is_empty() && !host.ends_with(".onion") && !crate::proxy::is_local(&host) && !sh.http_allowed(&host, private)
 }
 
 /// Versión https de una dirección http, si la web la tiene. Se comprueba de verdad: conexión
@@ -236,7 +234,18 @@ pub fn label(id: u32) -> String {
 }
 
 /// Script que se ejecuta en cada página (y en cada iframe) antes que el código de la web.
-fn privacy_script(fp_key: &str, seed: u32, strict: bool, yt: bool, private: bool) -> String {
+/// JavaScript que encuentra el contador anti-huella de la página (nombre al azar) y llama a
+/// `{m}` (read o take). Lo busca por su forma: objeto congelado con solo `read` y `take`, que la
+/// página no puede borrar ni cambiar. Una web que imitara esa forma solo engañaría a Sombra
+/// sobre sí misma (la web de las contraseñas se toma del motor, no de la página).
+pub fn fp_call(m: &str) -> String {
+    format!(
+        "(() => {{ for (const k of Object.getOwnPropertyNames(window)) {{ const d = Object.getOwnPropertyDescriptor(window, k); const v = d && !d.configurable && d.value; \
+         if (v && typeof v === 'object' && Object.isFrozen(v) && Object.keys(v).join() === 'read,take') return v.{m}(); }} return null; }})()"
+    )
+}
+
+fn privacy_script(seed: u32, strict: bool, yt: bool, private: bool) -> String {
     // Linux con huella reforzada: las webs ven Safari en Mac (ver SAFARI_UA).
     let platform = if cfg!(target_os = "linux") && strict { "MacIntel" } else { "" };
     r#"(() => {
@@ -284,7 +293,17 @@ fn privacy_script(fp_key: &str, seed: u32, strict: bool, yt: bool, private: bool
       read: () => J(st),
       take: () => { const out = []; for (const it of pend) { out.push({ user: it.user, pass: it.pass }); it.done(); } pend.length = 0; return J({ host: location.hostname, items: out }); },
     });
-    try { Object.defineProperty(window, '__FPKEY__', { value: api }); } catch (e) {}
+    // Solo en la página principal (Sombra no lee los iframes) y con un nombre al azar en cada
+    // carga de página: no lleva ningún secreto ni se repite, así que no sirve para reconocer a
+    // nadie (antes era el mismo en todas las webs y en los dos modos). Sombra lo encuentra por
+    // su forma (ver FP_FIND).
+    if (window.top === window) {
+      try {
+        const r = new Uint8Array(12);
+        crypto.getRandomValues(r);
+        Object.defineProperty(window, Array.from(r, b => String.fromCharCode(97 + b % 26)).join(''), { value: api });
+      } catch (e) {}
+    }
     // Contraseñas: al enviar un formulario con contraseña, Sombra pregunta si se guarda.
     // La página no avisa a nadie: Sombra pasa a recoger el aviso cada poco (take). La web
     // se identifica en Sombra por la dirección real de la pestaña, no por lo que diga la página.
@@ -431,6 +450,9 @@ fn privacy_script(fp_key: &str, seed: u32, strict: bool, yt: bool, private: bool
       let n = 0;
       wrap(FontFaceSet.prototype, 'check', orig => function () { if (++n === 20) note('fuentes'); return orig.apply(this, arguments); });
     }
+    // Ventanas emergentes solo tras un clic o una tecla (como Chrome): una web o un anuncio no
+    // puede abrir pestañas en bucle por su cuenta.
+    wrap(window, 'open', orig => function () { if (navigator.userActivation && !navigator.userActivation.isActive) return null; return orig.apply(this, arguments); });
     if (navigator.getBattery) hide(Navigator.prototype, 'getBattery');
     getter(Navigator.prototype, 'hardwareConcurrency', () => 4);
     getter(Navigator.prototype, 'deviceMemory', () => 8);
@@ -572,7 +594,6 @@ fn privacy_script(fp_key: &str, seed: u32, strict: bool, yt: bool, private: bool
     }
   } catch (e) {}
 })();"#
-        .replace("__FPKEY__", fp_key)
         .replace("__SEED__", &seed.to_string())
         .replace("__PLATFORM__", platform)
         .replace("__STRICT__", if strict { "true" } else { "false" })
@@ -605,9 +626,28 @@ pub fn normalize_input(input: &str, search: &str) -> String {
     }
 }
 
+/// Límite de ventanas emergentes por pestaña: 3 cada 10 s.
+fn popup_allowed(id: u32) -> bool {
+    static SEEN: Mutex<Vec<(u32, std::time::Instant)>> = Mutex::new(Vec::new());
+    let mut g = SEEN.lock();
+    g.retain(|(_, t)| t.elapsed() < Duration::from_secs(10));
+    if g.iter().filter(|(i, _)| *i == id).count() >= 3 {
+        return false;
+    }
+    g.push((id, std::time::Instant::now()));
+    true
+}
+
+fn is_onion(u: &url::Url) -> bool {
+    u.host_str().is_some_and(|h| h.trim_end_matches('.').to_ascii_lowercase().ends_with(".onion"))
+}
+
 /// Aviso a la interfaz, como mucho uno cada 5 s (algunas webs lo intentan varias veces).
-/// `url`: la web, para ofrecer abrirla en una pestaña normal.
+/// `url`: la web, para ofrecer abrirla en una pestaña normal. Solo su portada (origen): la
+/// dirección completa podría llevar un identificador puesto por la web para unir tu sesión
+/// de Tor con tu IP real.
 fn notice_once(sh: &Shared, code: &str, url: String) {
+    let url = url::Url::parse(&url).ok().filter(|u| matches!(u.scheme(), "http" | "https")).map(|u| format!("{}/", u.origin().ascii_serialization())).unwrap_or_default();
     static LAST: Mutex<Vec<(String, std::time::Instant)>> = Mutex::new(Vec::new());
     {
         let mut l = LAST.lock();
@@ -822,6 +862,34 @@ fn windows_hooks(pw: tauri::webview::PlatformWebview, sh: Arc<Shared>, id: u32, 
         let controller = pw.controller();
         let Ok(core) = controller.CoreWebView2() else { return };
         let mut token = 0i64;
+        // Modo Sombra: la hora (UTC), el idioma (inglés) y los núcleos (4) se fijan en el motor,
+        // no solo en el script de privacidad: así también los ven igual los Web Workers, a los
+        // que el script no llega (antes delataban la zona horaria real).
+        if private {
+            let strict = sh.settings.lock().fp_strict;
+            let mut cmds = vec![("Emulation.setHardwareConcurrencyOverride", r#"{"hardwareConcurrency":4}"#)];
+            if strict {
+                cmds.push(("Emulation.setTimezoneOverride", r#"{"timezoneId":"UTC"}"#));
+                cmds.push(("Emulation.setLocaleOverride", r#"{"locale":"en-US"}"#));
+            }
+            for (method, params) in cmds {
+                let m: Vec<u16> = method.encode_utf16().chain(Some(0)).collect();
+                let p: Vec<u16> = params.encode_utf16().chain(Some(0)).collect();
+                let r = core.CallDevToolsProtocolMethod(
+                    windows_core::PCWSTR(m.as_ptr()),
+                    windows_core::PCWSTR(p.as_ptr()),
+                    &webview2_com::CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |hr, _| {
+                        if hr.is_err() {
+                            log::warn!("{method}: {hr:?}");
+                        }
+                        Ok(())
+                    })),
+                );
+                if let Err(e) = r {
+                    log::warn!("{method}: {e}");
+                }
+            }
+        }
         // Cookies de terceros: WebView2 no tiene un ajuste para bloquearlas todas; se usa su
         // prevención de seguimiento estricta (cookies y almacenamiento de los rastreadores
         // conocidos bloqueados en todas las webs). Vale para todo el perfil del modo.
@@ -921,6 +989,26 @@ fn windows_hooks(pw: tauri::webview::PlatformWebview, sh: Arc<Shared>, id: u32, 
                         let mut on = BOOL::default();
                         s.ContainsFullScreenElement(&mut on)?;
                         set_fullscreen(&app, &sh2, id, on.as_bool());
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            );
+        }
+        // Certificado no válido: el motor enseña su aviso («Su conexión no es privada») y deja
+        // seguir. Sombra lo apunta para que el candado no salga verde en esa web.
+        if let Ok(w14) = core.cast::<webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_14>() {
+            let sh2 = sh.clone();
+            let _ = w14.add_ServerCertificateErrorDetected(
+                &webview2_com::ServerCertificateErrorDetectedEventHandler::create(Box::new(move |_, args| {
+                    if let Some(a) = args {
+                        let mut p = PWSTR::null();
+                        if a.RequestUri(&mut p).is_ok() {
+                            let uri = webview2_com::take_pwstr(p);
+                            if let Some(h) = url::Url::parse(&uri).ok().and_then(|u| u.host_str().map(str::to_owned)) {
+                                update_tab(&sh2, id, |t| t.cert_bad = h);
+                            }
+                        }
                     }
                     Ok(())
                 })),
@@ -1332,17 +1420,32 @@ pub fn set_fullscreen(app: &AppHandle, sh: &Arc<Shared>, id: u32, on: bool) {
         let _ = w.set_fullscreen(on);
     }
     // La interfaz se vuelve negra detrás de la página (sin barra ni bordes a la vista).
+    // Los primeros segundos la página deja arriba una franja de Sombra con la web y «Esc para
+    // salir»: así una web no puede ponerse a pantalla completa y pintar una Sombra falsa sin
+    // que se note.
+    *FS_SINCE.lock() = on.then(std::time::Instant::now);
     sh.emit("fullscreen", on);
+    if on {
+        let host = sh.tabs.lock().list.iter().find(|t| t.id == id).and_then(|t| url::Url::parse(&t.url).ok()).and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_default();
+        sh.emit("fs-note", host);
+    }
     layout(app, sh);
-    // La ventana tarda un momento en cambiar de tamaño.
+    // La ventana tarda un momento en cambiar de tamaño; y al acabar la franja, la página
+    // ocupa toda la pantalla.
     let (app2, sh2) = (app.clone(), sh.clone());
     tauri::async_runtime::spawn(async move {
-        for ms in [150, 450] {
+        for ms in [150, 450, FS_NOTE_MS - 600 + 50] {
             tokio::time::sleep(Duration::from_millis(ms)).await;
             layout(&app2, &sh2);
         }
     });
 }
+
+/// Cuándo entró la pestaña en pantalla completa (para la franja de aviso).
+static FS_SINCE: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+/// Tiempo que se ve la franja de aviso de pantalla completa.
+const FS_NOTE_MS: u64 = 4000;
+const FS_NOTE_H: f64 = 44.0;
 
 /// Sale de la pantalla completa si la tenía otra pestaña (al cambiar o cerrar pestañas).
 fn leave_fullscreen_unless(app: &AppHandle, sh: &Arc<Shared>, keep: Option<u32>) {
@@ -1398,7 +1501,7 @@ pub async fn new_tab_mode(app: &AppHandle, sh: &Arc<Shared>, url: Option<String>
         let mut t = sh.tabs.lock();
         let id = t.next;
         t.next += 1;
-        t.list.push(TabInfo { id, url: String::new(), title: "Nueva pestaña".into(), loading: false, has_view: false, https_warn: false, private, favicon: String::new(), error: String::new() });
+        t.list.push(TabInfo { id, url: String::new(), title: "Nueva pestaña".into(), loading: false, has_view: false, https_warn: false, private, favicon: String::new(), error: String::new(), cert_bad: String::new() });
         t.active = Some(id);
         id
     };
@@ -1527,7 +1630,7 @@ pub fn restore(sh: &Shared, s: crate::state::Session) -> Option<u32> {
             let id = t.next;
             t.next += 1;
             let title = if st.title.trim().is_empty() { st.url.clone() } else { st.title };
-            t.list.push(TabInfo { id, url: st.url, title, loading: false, has_view: false, https_warn: false, private: false, favicon: String::new(), error: String::new() });
+            t.list.push(TabInfo { id, url: st.url, title, loading: false, has_view: false, https_warn: false, private: false, favicon: String::new(), error: String::new(), cert_bad: String::new() });
             ids.push(id);
         }
         t.active = s.active.and_then(|i| ids.get(i).copied()).or(ids.last().copied());
@@ -1578,11 +1681,11 @@ pub async fn navigate(app: &AppHandle, sh: &Arc<Shared>, id: u32, raw: &str) -> 
     let typed_bare = target.strip_prefix("https://") == Some(raw.trim());
     if typed_bare && parsed.port().is_none() && !sh.https_known.lock().contains(&parsed.host_str().unwrap_or("").to_ascii_lowercase()) {
         let mut h = parsed.clone();
-        if h.set_scheme("http").is_ok() && needs_upgrade(sh, &h) {
+        if h.set_scheme("http").is_ok() && needs_upgrade(sh, &h, private) {
             parsed = h;
         }
     }
-    if needs_upgrade(sh, &parsed) {
+    if needs_upgrade(sh, &parsed, private) {
         update_tab(sh, id, |t| {
             t.loading = true;
             t.https_warn = false;
@@ -1664,7 +1767,7 @@ fn create_view(app: &AppHandle, sh: &Arc<Shared>, id: u32, url: url::Url) -> any
         builder = builder.user_agent(SAFARI_UA);
     }
     let builder = builder
-        .initialization_script_for_all_frames(privacy_script(&eng.fp_key, eng.fp_seed, strict, yt, private))
+        .initialization_script_for_all_frames(privacy_script(eng.fp_seed[private as usize], strict, yt, private))
         .on_navigation(move |u| {
             if u.scheme() == "afirma" {
                 open_afirma(&sh_nav, id, private, u.as_str());
@@ -1672,6 +1775,12 @@ fn create_view(app: &AppHandle, sh: &Arc<Shared>, id: u32, url: url::Url) -> any
             }
             if matches!(u.scheme(), "mailto" | "tel") {
                 open_contact(&sh_nav, id, private, u.as_str());
+                return false;
+            }
+            // Una web normal no puede llevarte a un .onion: pasarías a Tor por su enlace y
+            // podría unir tu IP real con tu visita por Tor. Se avisa y lo abres tú si quieres.
+            if !private && is_onion(u) {
+                notice_once(&sh_nav, "onionFromWeb", u.to_string());
                 return false;
             }
             // La dirección de la pestaña NO se cambia aquí: este aviso llega también de los
@@ -1683,7 +1792,7 @@ fn create_view(app: &AppHandle, sh: &Arc<Shared>, id: u32, url: url::Url) -> any
             let url = payload.url().to_string();
             // Modo solo HTTPS: un enlace o una redirección a http (el proxy ya ha cortado la
             // conexión sin cifrar) se abre por https, o se muestra el aviso.
-            if needs_upgrade(&sh_load, payload.url()) {
+            if needs_upgrade(&sh_load, payload.url(), private) {
                 if first_upgrade(id, &url) {
                     let (app2, sh2) = (app_load.clone(), sh_load.clone());
                     tauri::async_runtime::spawn(async move {
@@ -1775,7 +1884,13 @@ fn create_view(app: &AppHandle, sh: &Arc<Shared>, id: u32, url: url::Url) -> any
         })
         .on_new_window(move |u, _| {
             // Las ventanas emergentes se abren como pestañas (del mismo modo) o se descartan.
-            if matches!(u.scheme(), "http" | "https") {
+            // Un .onion desde una pestaña normal: solo un aviso (ver on_navigation).
+            // Como mucho 3 cada 10 s por pestaña (además del clic que pide el script).
+            if !popup_allowed(id) {
+                log::warn!("ventana emergente descartada (demasiadas) en la pestaña {id}");
+            } else if !private && is_onion(&u) {
+                notice_once(&sh_new, "onionFromWeb", u.to_string());
+            } else if matches!(u.scheme(), "http" | "https") {
                 let app = app_new.clone();
                 let sh = sh_new.clone();
                 let s = u.to_string();
@@ -2111,6 +2226,46 @@ pub async fn eval_label(app: &AppHandle, label: &str, js: String) -> anyhow::Res
     Ok(v)
 }
 
+/// Borra todos los datos del perfil de esta pestaña (cookies, almacenamiento, caché) y espera a
+/// que el motor termine (Tauri lo lanza pero no espera). true si ha terminado bien.
+pub async fn clear_profile_and_wait(app: &AppHandle, id: u32) -> bool {
+    let Some(wv) = app.get_webview(&label(id)) else { return false };
+    #[cfg(windows)]
+    {
+        let (tx, rx) = tokio::sync::oneshot::channel::<bool>();
+        let sent = wv.with_webview(move |pw| unsafe {
+            use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Profile2, ICoreWebView2_13};
+            use windows_core::Interface;
+            let tx = Mutex::new(Some(tx));
+            let r = pw
+                .controller()
+                .CoreWebView2()
+                .and_then(|c| c.cast::<ICoreWebView2_13>())
+                .and_then(|c| c.Profile())
+                .and_then(|p| p.cast::<ICoreWebView2Profile2>())
+                .and_then(|p| {
+                    p.ClearBrowsingDataAll(&webview2_com::ClearBrowsingDataCompletedHandler::create(Box::new(move |hr| {
+                        if let Some(t) = tx.lock().take() {
+                            let _ = t.send(hr.is_ok());
+                        }
+                        Ok(())
+                    })))
+                });
+            if let Err(e) = r {
+                log::warn!("borrar datos del perfil: {e}");
+            }
+        });
+        if sent.is_err() {
+            return false;
+        }
+        matches!(tokio::time::timeout(Duration::from_secs(15), rx).await, Ok(Ok(true)))
+    }
+    #[cfg(not(windows))]
+    {
+        wv.clear_all_browsing_data().is_ok()
+    }
+}
+
 pub async fn eval_tab(app: &AppHandle, id: u32, js: String) -> anyhow::Result<serde_json::Value> {
     eval_label(app, &label(id), js).await
 }
@@ -2152,6 +2307,10 @@ pub fn layout(app: &AppHandle, sh: &Shared) {
             if let (Ok(sz), Ok(sf)) = (win.inner_size(), win.scale_factor()) {
                 (x, y, w, h) = (0.0, 0.0, sz.width as f64 / sf, sz.height as f64 / sf);
             }
+        }
+        if FS_SINCE.lock().is_some_and(|t| t.elapsed() < Duration::from_millis(FS_NOTE_MS)) && h > FS_NOTE_H * 4.0 {
+            y += FS_NOTE_H;
+            h -= FS_NOTE_H;
         }
     }
     // Huella reforzada (solo modo Sombra, como el resto de esa protección): la página mide un
@@ -2293,7 +2452,7 @@ pub fn go_home(app: &AppHandle, sh: &Shared, id: u32) -> Option<u32> {
         let mut t = sh.tabs.lock();
         new_id = t.next;
         let tab = t.list.iter_mut().find(|x| x.id == id)?;
-        *tab = TabInfo { id: new_id, url: String::new(), title: "Nueva pestaña".into(), loading: false, has_view: false, https_warn: false, private: tab.private, favicon: String::new(), error: String::new() };
+        *tab = TabInfo { id: new_id, url: String::new(), title: "Nueva pestaña".into(), loading: false, has_view: false, https_warn: false, private: tab.private, favicon: String::new(), error: String::new(), cert_bad: String::new() };
         t.next += 1;
         if t.active == Some(id) {
             t.active = Some(new_id);
