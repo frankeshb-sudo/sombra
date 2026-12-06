@@ -171,9 +171,11 @@ fn trusted_key_ok(list: &[crate::state::TrustedAi], client: &str, key: &str) -> 
 }
 
 /// ¿Puede una IA escribir en un campo de contraseña? Solo si entró con su clave, lo pide a propósito,
-/// la página es https y su web es exactamente la que espera (para no escribirla en otra web si la página cambió).
-fn password_allowed(trusted_by_key: bool, secret: bool, url: &str, expect_host: &str) -> bool {
-    if !(trusted_by_key && secret) || expect_host.is_empty() {
+/// la página es https, su web es exactamente la que espera (para no escribirla en otra web si la página
+/// cambió) y esa web está en la lista que el dueño ha puesto para esa IA (`password_hosts`): la IA no
+/// puede elegirla, así que una web que la engañe no consigue que escriba tu contraseña en ella.
+fn password_allowed(trusted_by_key: bool, secret: bool, url: &str, expect_host: &str, owner_hosts: &[String]) -> bool {
+    if !(trusted_by_key && secret) || expect_host.is_empty() || !owner_hosts.iter().any(|h| h.trim().eq_ignore_ascii_case(expect_host)) {
         return false;
     }
     match url::Url::parse(url) {
@@ -365,10 +367,14 @@ async fn run(ctx: &Ctx, client: &str, action: &str, a: &Value) -> anyhow::Result
             if is_password {
                 // «Modo clave» (versión de Iris): solo una IA que ha entrado con SU clave, pidiéndolo a propósito
                 // (secret), en una página https y en la web exacta que espera (expect_host). Si no, la escribe la persona.
-                let trusted = sh.settings.lock().ai_trusted_keys.iter().any(|t| t.name == client);
+                let (trusted, owner_hosts) = {
+                    let s = sh.settings.lock();
+                    let mine: Vec<_> = s.ai_trusted_keys.iter().filter(|t| t.name == client).collect();
+                    (!mine.is_empty(), mine.iter().flat_map(|t| t.password_hosts.clone()).collect::<Vec<String>>())
+                };
                 let expect = a.get("expect_host").and_then(|v| v.as_str()).unwrap_or("");
                 let secret = a.get("secret").and_then(|v| v.as_bool()) == Some(true);
-                if !password_allowed(trusted, secret, &current_url(sh, id), expect) {
+                if !password_allowed(trusted, secret, &current_url(sh, id), expect, &owner_hosts) {
                     sh.emit("notice", json!({ "code": "password", "message": "Una IA ha llegado a un campo de contraseña: escríbela tú en la página." }));
                     anyhow::bail!("Por seguridad, las contraseñas las escribe el usuario. Pídele que la escriba en Sombra.");
                 }
@@ -585,7 +591,7 @@ mod tests {
 
     fn iris(clave: &str) -> TrustedAi {
         use sha2::{Digest, Sha256};
-        TrustedAi { name: "Iris".into(), key_sha256: hex::encode(Sha256::digest(clave.as_bytes())) }
+        TrustedAi { name: "Iris".into(), key_sha256: hex::encode(Sha256::digest(clave.as_bytes())), password_hosts: Vec::new() }
     }
 
     #[test]
@@ -609,17 +615,22 @@ mod tests {
 
     #[test]
     fn contrasena_solo_con_clave_https_y_web_exacta() {
+        let h = vec!["login.live.com".to_string()];
         let u = "https://login.live.com/oauth";
-        assert!(password_allowed(true, true, u, "login.live.com"));
-        assert!(password_allowed(true, true, u, "LOGIN.live.com"));
-        assert!(!password_allowed(false, true, u, "login.live.com"), "sin clave, no");
-        assert!(!password_allowed(true, false, u, "login.live.com"), "sin pedirlo a propósito, no");
-        assert!(!password_allowed(true, true, u, ""), "sin decir la web, no");
-        assert!(!password_allowed(true, true, u, "live.com"), "otra web (aunque se parezca), no");
-        assert!(!password_allowed(true, true, "http://login.live.com/", "login.live.com"), "sin https, no");
-        assert!(!password_allowed(true, true, "https://login.live.com.malo.es/", "login.live.com"));
-        assert!(!password_allowed(true, true, "no es una web", "login.live.com"));
+        assert!(password_allowed(true, true, u, "login.live.com", &h));
+        assert!(password_allowed(true, true, u, "LOGIN.live.com", &h));
+        assert!(!password_allowed(false, true, u, "login.live.com", &h), "sin clave, no");
+        assert!(!password_allowed(true, false, u, "login.live.com", &h), "sin pedirlo a propósito, no");
+        assert!(!password_allowed(true, true, u, "", &h), "sin decir la web, no");
+        assert!(!password_allowed(true, true, u, "live.com", &h), "otra web (aunque se parezca), no");
+        assert!(!password_allowed(true, true, "http://login.live.com/", "login.live.com", &h), "sin https, no");
+        assert!(!password_allowed(true, true, "https://login.live.com.malo.es/", "login.live.com", &h));
+        assert!(!password_allowed(true, true, "no es una web", "login.live.com", &h));
+        // La web tiene que estar en la lista del dueño (no basta con que la IA la diga).
+        assert!(!password_allowed(true, true, "https://malo.es/", "malo.es", &h), "web fuera de la lista del dueño, no");
+        assert!(!password_allowed(true, true, u, "login.live.com", &[]), "sin lista, en ninguna");
     }
+
 
     #[test]
     fn el_registro_tapa_lo_escrito() {

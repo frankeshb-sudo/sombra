@@ -136,6 +136,10 @@ pub struct Bookmark {
 pub struct TrustedAi {
     pub name: String,
     pub key_sha256: String,
+    /// Webs exactas (como login.live.com) en las que esta IA puede escribir una contraseña en
+    /// «modo clave». Las pone el dueño en settings.json, no la IA: así una IA engañada por una
+    /// web no puede escribir tu contraseña en otra. Vacía = en ninguna.
+    pub password_hosts: Vec<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
