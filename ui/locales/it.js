@@ -122,6 +122,7 @@ I18N.it = {
   vaultLocked: "Prima sblocca le tue password.",
   vaultPhrase: "Le parole non sono corrette. Controlla che siano tutte e 12 e in ordine.",
   vaultExists: "Hai già una cassaforte di password.",
+  vaultDamagedNote: "Hai una cassaforte, ma ora non si può leggere. Chiudi Sombra e riaprilo. Se resta così e ne crei una nuova, la precedente non viene cancellata: viene messa da parte.",
   vaultSaveFailed: "Impossibile salvare sul disco. Controlla che ci sia spazio libero e riprova.",
   notice_vaultMovedAside: "La tua cassaforte precedente non si poteva leggere. Sombra non l'ha cancellata: l'ha messa da parte (vault-danada-….json) nella sua cartella dati.",
   vaultNoMatch: "Nessuna password salvata per questo sito.",

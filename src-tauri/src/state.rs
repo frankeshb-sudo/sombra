@@ -291,7 +291,7 @@ pub struct Shared {
     /// Direcciones locales (router, localhost...) que el usuario ha abierto él mismo desde la
     /// interfaz (barra, favoritos, accesos). Una web no puede añadirlas abriendo una ventana.
     /// Solo en memoria.
-    user_local: RwLock<HashSet<String>>,
+    user_local: RwLock<HashMap<String, std::time::Instant>>,
     pub logs: Mutex<Vec<LogEntry>>,
     pub settings: Mutex<Settings>,
     pub bookmarks: Mutex<Vec<Bookmark>>,
@@ -347,7 +347,7 @@ impl Shared {
             tabs: Mutex::new(Tabs { next: 1, ..Default::default() }),
             downloads: Mutex::new(Vec::new()),
             top_hosts: RwLock::new(HashSet::new()),
-            user_local: RwLock::new(HashSet::new()),
+            user_local: RwLock::new(HashMap::new()),
             logs: Mutex::new(Vec::new()),
             settings: Mutex::new(settings),
             bookmarks: Mutex::new(bookmarks),
@@ -422,14 +422,14 @@ impl Shared {
     /// Se puede llegar a esta dirección local: la has abierto tú y sigue abierta en una pestaña.
     pub fn local_opened_by_user(&self, host: &str) -> bool {
         let host = host.trim_end_matches('.').to_ascii_lowercase();
-        self.user_local.read().contains(&host) && self.top_hosts.read().contains(&host)
+        self.user_local.read().contains_key(&host) && self.top_hosts.read().contains(&host)
     }
 
     /// El usuario abre esta URL desde la interfaz: si es una dirección local, queda permitida.
     pub fn user_opens(&self, url: &str) {
         if let Some(h) = url::Url::parse(url).ok().and_then(|u| u.host_str().map(|h| h.trim_end_matches('.').to_ascii_lowercase())) {
             if crate::proxy::is_local(&h) {
-                self.user_local.write().insert(h);
+                self.user_local.write().insert(h, std::time::Instant::now());
             }
         }
     }
@@ -442,6 +442,10 @@ impl Shared {
             .iter()
             .filter_map(|t| url::Url::parse(&t.url).ok().and_then(|u| u.host_str().map(|h| h.to_ascii_lowercase())))
             .collect();
+        // Una dirección local deja de estar permitida al cerrar su última pestaña: después, una
+        // web no puede volver a llevarte a ella con una redirección. (Margen de 30 s para la que
+        // acabas de abrir y aún no ha llegado a su pestaña.)
+        self.user_local.write().retain(|h, t| set.contains(h) || t.elapsed() < Duration::from_secs(30));
         *self.top_hosts.write() = set;
     }
 

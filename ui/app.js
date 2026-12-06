@@ -315,12 +315,15 @@ async function refreshLogs() {
 }
 
 /* ---------- avisos (sobre la web, empujando el contenido hacia abajo) ---------- */
-// Los lectores de pantalla los anuncian (role). Los que piden una respuesta (permisos, guardar
-// contraseña) se llevan el foco del teclado (al aviso, no a un botón: un Intro que ibas a
-// escribir en la web nunca acepta nada); con Tab se llega a los botones.
+// Los lectores de pantalla los anuncian (role). Los que piden permiso se llevan el foco del
+// teclado (al aviso, no a un botón: un Intro nunca acepta nada; con Tab se llega a los
+// botones), salvo si estás escribiendo en Sombra (barra, Ajustes). Al cerrarse, el foco vuelve
+// a donde estaba.
 function showAlert(kind, msg, buttons) {
   const a = el('div', 'alert ' + kind);
-  const ask = kind === 'approval' || kind === 'cred';
+  const ask = kind === 'approval' || (kind === 'cred' && buttons.length > 1);
+  const before = document.activeElement;
+  const typing = before && /^(INPUT|TEXTAREA|SELECT)$/.test(before.tagName);
   a.setAttribute('role', ask ? 'alertdialog' : 'alert');
   const m = el('span', 'msg', msg);
   m.id = 'alert-msg-' + (++alertSeq);
@@ -328,12 +331,15 @@ function showAlert(kind, msg, buttons) {
   a.append(m);
   for (const [label, cls, fn] of buttons) {
     const b = el('button', cls, label);
-    b.onclick = () => { fn && fn(); a.remove(); reportRect(); };
+    b.onclick = () => {
+      fn && fn(); a.remove(); reportRect();
+      if (document.activeElement === document.body && before && before.isConnected && before !== document.body) before.focus();
+    };
     a.append(b);
   }
   $('alerts').append(a);
   reportRect();
-  if (ask) { a.tabIndex = -1; a.focus(); }
+  if (ask && !typing) { a.tabIndex = -1; a.focus(); }
   return a;
 }
 let alertSeq = 0;
@@ -640,7 +646,7 @@ function clearVaultForms() {
 async function showVault(st) {
   if (vaultPhraseShown) return vShow('v-phrase');   // no tapar la frase mientras se apunta
   st = st || await invoke('vault_status');
-  if (!st.exists) return vShow('v-create');
+  if (!st.exists) { vShow('v-create'); vErr('vc-err', st.damaged ? 'vaultDamagedNote' : null); return; }
   if (!st.unlocked) {
     $('vu-hint').textContent = st.hint ? t('vHintIs', { hint: st.hint }) : '';
     if ($('v-recover').classList.contains('hidden')) vShow('v-unlock');

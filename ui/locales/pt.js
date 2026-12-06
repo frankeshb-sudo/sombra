@@ -122,6 +122,7 @@ I18N.pt = {
   vaultLocked: "Desbloqueie primeiro as suas palavras-passe.",
   vaultPhrase: "As palavras não estão corretas. Verifique que são as 12 e por ordem.",
   vaultExists: "Já tem um cofre de palavras-passe.",
+  vaultDamagedNote: "Tem um cofre, mas agora não pode ser lido. Feche o Sombra e volte a abri-lo. Se continuar assim e criar um novo, o anterior não é apagado: fica guardado à parte.",
   vaultSaveFailed: "Não foi possível guardar no disco. Verifique se há espaço livre e tente novamente.",
   notice_vaultMovedAside: "O seu cofre anterior não podia ser lido. O Sombra não o apagou: guardou-o à parte (vault-danada-….json) na sua pasta de dados.",
   vaultNoMatch: "Não há palavra-passe guardada para este site.",

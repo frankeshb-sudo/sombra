@@ -122,6 +122,7 @@ I18N.es = {
   vaultLocked: "Desbloquea tus contraseñas primero.",
   vaultPhrase: "Las palabras no son correctas. Revisa que sean las 12 y en orden.",
   vaultExists: "Ya tienes una bóveda de contraseñas.",
+  vaultDamagedNote: "Tienes una bóveda, pero ahora no se puede leer. Cierra Sombra y vuelve a abrirla. Si sigue igual y creas una nueva, la anterior no se borra: se guarda aparte.",
   vaultSaveFailed: "No se ha podido guardar en el disco. Comprueba que hay espacio libre y vuelve a intentarlo.",
   notice_vaultMovedAside: "Tu bóveda anterior no se podía leer. Sombra no la ha borrado: la ha guardado aparte (vault-danada-….json) en su carpeta de datos.",
   vaultNoMatch: "No hay ninguna contraseña guardada para esta web.",

@@ -122,6 +122,7 @@ I18N.de = {
   vaultLocked: "Entsperre zuerst deine Passwörter.",
   vaultPhrase: "Die Wörter sind nicht korrekt. Prüfe, ob es alle 12 in der richtigen Reihenfolge sind.",
   vaultExists: "Du hast bereits einen Passwort-Tresor.",
+  vaultDamagedNote: "Du hast einen Tresor, aber er lässt sich gerade nicht lesen. Schließe Sombra und öffne es erneut. Wenn es so bleibt und du einen neuen erstellst, wird der alte nicht gelöscht, sondern beiseitegelegt.",
   vaultSaveFailed: "Speichern auf der Festplatte nicht möglich. Prüfe, ob genug Speicherplatz frei ist, und versuche es erneut.",
   notice_vaultMovedAside: "Dein bisheriger Tresor ließ sich nicht lesen. Sombra hat ihn nicht gelöscht, sondern beiseitegelegt (vault-danada-….json) in seinem Datenordner.",
   vaultNoMatch: "Für diese Website ist kein Passwort gespeichert.",

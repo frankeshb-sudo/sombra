@@ -52,7 +52,7 @@
           <svg viewBox="0 0 24 24" class="moon"><path d="M15.5 4.5a8 8 0 1 0 4 11.5 7 7 0 0 1-4-11.5z"/></svg>
           <h1>Sombra</h1>
           <p id="mode-line" class="mode-line"><span id="mode-name"></span> — <span id="mode-note"></span></p>
-          <p id="tor-line" class="muted"></p>
+          <p id="tor-line" class="muted" aria-live="polite"></p>
           <div id="tor-bar"><div id="tor-fill"></div></div>
           <form id="search-form" autocomplete="off"><input id="search" spellcheck="false"></form>
           <p id="search-note" class="priv"></p>
@@ -189,7 +189,7 @@
               <label class="switch"><input type="checkbox" data-clean="tabs"><span data-t="cTabs"></span></label>
             </div>
             <button id="btn-clean" class="btn primary" data-t="cleanNow"></button>
-            <p id="clean-msg" class="ok-msg hidden"></p>
+            <p id="clean-msg" class="ok-msg hidden" role="status"></p>
           </section>
           <p class="muted small center"><span id="app-ver">Sombra</span> · GPL-3.0 · <span data-t="noTelemetry"></span></p>
         </div>

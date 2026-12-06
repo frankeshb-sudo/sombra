@@ -122,6 +122,7 @@ I18N.en = {
   vaultLocked: "Unlock your passwords first.",
   vaultPhrase: "The words are not correct. Check that all 12 are there and in order.",
   vaultExists: "You already have a password vault.",
+  vaultDamagedNote: "You have a vault, but it can't be read right now. Close Sombra and open it again. If it stays like this and you create a new one, the old one isn't deleted: it's kept aside.",
   vaultSaveFailed: "Couldn't save to disk. Check there is free space and try again.",
   notice_vaultMovedAside: "Your previous vault couldn't be read. Sombra didn't delete it: it kept it aside (vault-danada-….json) in its data folder.",
   vaultNoMatch: "There is no saved password for this site.",

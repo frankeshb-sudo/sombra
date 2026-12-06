@@ -122,6 +122,7 @@ I18N.zh = {
   vaultLocked: "请先解锁密码。",
   vaultPhrase: "单词不正确。请检查是否为 12 个且顺序正确。",
   vaultExists: "你已经有一个密码库。",
+  vaultDamagedNote: "你已有一个密码库，但现在无法读取。请关闭 Sombra 后重新打开。如果仍然如此而你新建一个，旧的不会被删除，而是另外保存。",
   vaultSaveFailed: "无法保存到磁盘。请检查是否有可用空间，然后重试。",
   notice_vaultMovedAside: "无法读取你之前的密码库。Sombra 没有删除它：已另存为 vault-danada-….json，放在它的数据文件夹中。",
   vaultNoMatch: "此网站没有保存的密码。",

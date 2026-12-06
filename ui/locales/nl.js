@@ -122,6 +122,7 @@ I18N.nl = {
   vaultLocked: "Ontgrendel eerst je wachtwoorden.",
   vaultPhrase: "De woorden kloppen niet. Controleer of het alle 12 zijn, op volgorde.",
   vaultExists: "Je hebt al een wachtwoordkluis.",
+  vaultDamagedNote: "Je hebt een kluis, maar die kan nu niet worden gelezen. Sluit Sombra en open het opnieuw. Blijft het zo en maak je een nieuwe, dan wordt de oude niet verwijderd maar apart bewaard.",
   vaultSaveFailed: "Opslaan op de schijf is mislukt. Controleer of er vrije ruimte is en probeer het opnieuw.",
   notice_vaultMovedAside: "Je vorige kluis kon niet worden gelezen. Sombra heeft hem niet verwijderd: hij staat apart (vault-danada-….json) in de gegevensmap.",
   vaultNoMatch: "Er is geen wachtwoord opgeslagen voor deze site.",

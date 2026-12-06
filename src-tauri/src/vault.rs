@@ -284,9 +284,18 @@ impl Vault {
             return Err("vaultExists".into());
         }
         // La bóveda que no se podía leer no se borra: se guarda aparte por si se puede recuperar.
+        // Antes se vuelve a leer: puede que solo estuviera bloqueada un momento (un antivirus).
         if g.damaged {
+            if let Some(f) = std::fs::read(&self.path).ok().and_then(|b| serde_json::from_slice::<VaultFile>(&b).ok()) {
+                g.file = Some(f);
+                g.damaged = false;
+                return Err("vaultExists".into());
+            }
             let aside = self.path.with_file_name(format!("vault-danada-{}.json", now()));
-            std::fs::rename(&self.path, &aside).map_err(|_| "vaultSaveFailed")?;
+            match std::fs::rename(&self.path, &aside) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err("vaultSaveFailed".into()),
+                _ => {}
+            }
             g.damaged = false;
         }
         g.file = Some(VaultFile { v: 1, hint: hint.chars().take(100).collect(), pw, rc, nonce: String::new(), data: String::new() });

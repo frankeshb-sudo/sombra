@@ -122,6 +122,7 @@ I18N.pl = {
   vaultLocked: "Najpierw odblokuj hasła.",
   vaultPhrase: "Słowa są nieprawidłowe. Sprawdź, czy jest ich 12 i czy są w kolejności.",
   vaultExists: "Masz już sejf haseł.",
+  vaultDamagedNote: "Masz sejf, ale teraz nie da się go odczytać. Zamknij Sombrę i otwórz ją ponownie. Jeśli nic się nie zmieni i utworzysz nowy, poprzedni nie zostanie usunięty, tylko odłożony.",
   vaultSaveFailed: "Nie udało się zapisać na dysku. Sprawdź, czy jest wolne miejsce, i spróbuj ponownie.",
   notice_vaultMovedAside: "Nie udało się odczytać poprzedniego sejfu. Sombra go nie usunęła: odłożyła go (vault-danada-….json) w swoim folderze danych.",
   vaultNoMatch: "Brak zapisanego hasła dla tej strony.",

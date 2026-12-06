@@ -122,6 +122,7 @@ I18N.ca = {
   vaultLocked: "Primer desbloqueja les contrasenyes.",
   vaultPhrase: "Les paraules no són correctes. Comprova que siguin les 12 i en ordre.",
   vaultExists: "Ja tens una caixa forta de contrasenyes.",
+  vaultDamagedNote: "Tens una caixa forta, però ara no es pot llegir. Tanca Sombra i torna-la a obrir. Si continua igual i en crees una de nova, l'anterior no s'esborra: es desa a part.",
   vaultSaveFailed: "No s'ha pogut desar al disc. Comprova que hi ha espai lliure i torna-ho a provar.",
   notice_vaultMovedAside: "La teva caixa forta anterior no es podia llegir. Sombra no l'ha esborrada: l'ha desada a part (vault-danada-….json) a la seva carpeta de dades.",
   vaultNoMatch: "No hi ha cap contrasenya desada per a aquesta web.",

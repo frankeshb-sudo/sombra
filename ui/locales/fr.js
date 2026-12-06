@@ -122,6 +122,7 @@ I18N.fr = {
   vaultLocked: "Déverrouillez d'abord vos mots de passe.",
   vaultPhrase: "Les mots ne sont pas corrects. Vérifiez qu'il y en a 12 et dans l'ordre.",
   vaultExists: "Vous avez déjà un coffre de mots de passe.",
+  vaultDamagedNote: "Vous avez un coffre, mais il ne peut pas être lu pour l'instant. Fermez Sombra et rouvrez-le. Si rien ne change et que vous en créez un nouveau, l'ancien n'est pas supprimé : il est mis de côté.",
   vaultSaveFailed: "Impossible d'enregistrer sur le disque. Vérifiez qu'il reste de l'espace libre et réessayez.",
   notice_vaultMovedAside: "Votre ancien coffre ne pouvait pas être lu. Sombra ne l'a pas supprimé : il l'a mis de côté (vault-danada-….json) dans son dossier de données.",
   vaultNoMatch: "Aucun mot de passe enregistré pour ce site.",

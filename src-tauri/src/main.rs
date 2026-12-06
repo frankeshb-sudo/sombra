@@ -484,13 +484,15 @@ async fn clean(app: AppHandle, sh: Sh<'_>, opts: Value) -> Result<Value, String>
         done.push("history");
     }
     if on("cache") {
-        // El motor solo puede borrar desde una pestaña abierta: si todas están dormidas, no se
-        // dice que se ha borrado.
-        let ids: Vec<u32> = sh.tabs.lock().list.iter().map(|t| t.id).collect();
+        // El motor solo puede borrar desde una pestaña abierta: si ninguna pestaña normal tiene
+        // la web cargada, el perfil normal no se ha borrado y no se dice que sí. (Las del modo
+        // Sombra no guardan nada en el disco, pero también se limpian.)
+        let ids: Vec<(u32, bool)> = sh.tabs.lock().list.iter().map(|t| (t.id, t.private)).collect();
         let mut cleared = false;
-        for id in ids {
+        for (id, private) in ids {
             if let Some(wv) = app.get_webview(&tabs::label(id)) {
-                cleared |= wv.clear_all_browsing_data().is_ok();
+                let ok = wv.clear_all_browsing_data().is_ok();
+                cleared |= ok && !private;
             }
         }
         if cleared {
@@ -661,7 +663,7 @@ async fn vault_create(sh: Sh<'_>, password: String, hint: String, lang: String) 
     let s = sh.inner().clone();
     let damaged = sh.vault.status()["damaged"] == json!(true);
     let r = blocking(move || s.vault.create(&password, &hint, &lang)).await?;
-    if damaged && r.is_ok() {
+    if damaged && sh.vault.status()["damaged"] == json!(false) {
         // La bóveda anterior no se podía leer: se ha guardado aparte (vault-danada-*.json).
         sh.emit("notice", json!({ "code": "vaultMovedAside", "message": "vaultMovedAside", "url": "" }));
     }
@@ -807,7 +809,7 @@ async fn collect_creds(app: &AppHandle, sh: &Shared) {
         return;
     }
     // Primer paso de un inicio de sesión en dos pasos: el usuario que se escribió en esta
-    // pestaña y web, para guardar con él la contraseña del segundo paso (solo en memoria, 10 min).
+    // pestaña y web, para guardar con él la contraseña del segundo paso (solo en memoria, 5 min).
     static LAST_USER: parking_lot::Mutex<Option<(u32, String, String, std::time::Instant)>> = parking_lot::Mutex::new(None);
     for it in items.iter().take(5) {
         let mut user = it.get("user").and_then(Value::as_str).unwrap_or("").trim().to_string();
@@ -822,8 +824,11 @@ async fn collect_creds(app: &AppHandle, sh: &Shared) {
             continue;
         }
         if user.is_empty() {
-            if let Some((_, _, u, _)) = LAST_USER.lock().as_ref().filter(|(t, h, _, at)| *t == id && *h == host && at.elapsed() < std::time::Duration::from_secs(600)) {
-                user = u.clone();
+            // Se usa una sola vez: la siguiente contraseña (otra cuenta, un cambio de clave) no
+            // hereda este usuario.
+            let mut last = LAST_USER.lock();
+            if last.as_ref().is_some_and(|(t, h, _, at)| *t == id && *h == host && at.elapsed() < std::time::Duration::from_secs(300)) {
+                user = last.take().map(|(_, _, u, _)| u).unwrap_or_default();
             }
         }
         let user = user.as_str();

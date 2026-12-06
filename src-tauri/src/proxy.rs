@@ -89,7 +89,7 @@ async fn handle(mut s: TcpStream, sh: Arc<Shared>, private: bool) -> anyhow::Res
     // AutoFirma (modo normal): tras abrirla, la web le habla en este PC, solo por los puertos
     // que iban en el enlace afirma://. Nunca a los puertos del propio Sombra.
     let afirma_ok = !private && is_loopback(&host) && sh.afirma_port(port) && !own_port(port);
-    let local_ok = afirma_ok || !private && is_local(&host) && sh.local_opened_by_user(&host);
+    let local_ok = afirma_ok || !private && is_local(&host) && sh.local_opened_by_user(&host) && !(is_loopback(&host) && own_port(port));
     if is_local(&host) && !local_ok {
         sh.note_net_fail(&host, "local");
         sh.stats.leaks_blocked.fetch_add(1, Ordering::Relaxed);
@@ -206,10 +206,10 @@ pub fn is_local(host: &str) -> bool {
     }
 }
 
-/// Red local, la del propio equipo o la del operador (100.64.0.0/10: CGNAT y redes como Tailscale).
+/// Red local o el propio equipo. (100.64.0.0/10 no: Tailscale la usa con nombres de internet
+/// como equipo.tailnet.ts.net, que dejarían de abrirse.)
 fn local_v4(v4: std::net::Ipv4Addr) -> bool {
-    let [a, b, ..] = v4.octets();
-    v4.is_loopback() || v4.is_private() || v4.is_link_local() || v4.is_unspecified() || v4.is_broadcast() || a == 100 && (b & 0xc0) == 64
+    v4.is_loopback() || v4.is_private() || v4.is_link_local() || v4.is_unspecified() || v4.is_broadcast()
 }
 
 /// Modo normal: conexión directa. Los .onion solo existen dentro de Tor. Se comprueba también
@@ -299,10 +299,10 @@ mod tests {
     #[test]
     fn red_local() {
         use super::is_local;
-        for h in ["localhost", "router", "nas.local", "127.0.0.1", "192.168.1.1", "10.0.0.8", "172.20.0.1", "169.254.1.1", "100.64.0.1", "100.127.255.254", "[::1]", "fd00::1", "fe80::1", "::ffff:192.168.1.1", "[::ffff:127.0.0.1]", "::ffff:100.100.1.1"] {
+        for h in ["localhost", "router", "nas.local", "127.0.0.1", "192.168.1.1", "10.0.0.8", "172.20.0.1", "169.254.1.1", "[::1]", "fd00::1", "fe80::1", "::ffff:192.168.1.1", "[::ffff:127.0.0.1]"] {
             assert!(is_local(h), "{h} es local");
         }
-        for h in ["ejemplo.es", "8.8.8.8", "100.63.255.255", "100.128.0.1", "2001:4860::8888", "::ffff:8.8.8.8"] {
+        for h in ["ejemplo.es", "8.8.8.8", "100.64.0.1", "2001:4860::8888", "::ffff:8.8.8.8"] {
             assert!(!is_local(h), "{h} no es local");
         }
     }

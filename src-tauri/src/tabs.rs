@@ -293,33 +293,46 @@ fn privacy_script(fp_key: &str, seed: u32, strict: bool, yt: bool, private: bool
       const sent = new Map();
       const vis = e => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
       const attrs = e => (e.name || '') + ' ' + (e.id || '') + ' ' + (e.autocomplete || '');
-      // Datos de la tarjeta y códigos de un solo uso (CVV, PIN, SMS): no son contraseñas. Un
-      // campo de 1 a 4 cifras tampoco (CVV o PIN de la tarjeta).
-      const notPass = e => /cc-|one-time-code/i.test(e.autocomplete || '') || /cvv|cvc|csc|cv2|pin|otp|one.?time|sms|token|security.?code|codigo|code/i.test(attrs(e)) || /^\d{1,4}$/.test(e.value);
+      // Datos de la tarjeta y códigos de un solo uso (CVV, SMS): no son contraseñas. Un campo de
+      // 1 a 4 cifras tampoco (CVV o PIN de la tarjeta). Ojo: "código" o "clave" solos sí pueden
+      // ser la contraseña de un banco.
+      const notPass = e => /cc-|one-time-code/i.test(e.autocomplete || '') || /cvv|cvc|csc|cv2|otp|one.?time|sms|security.?code/i.test(attrs(e)) || /^\d{1,4}$/.test(e.value);
       const IDENT = /user|mail|login|name|usuario|correo|ident/i;
       const userOf = (root, pw) => {
         const ins = [...root.querySelectorAll('input')].filter(e => vis(e) && /^(text|email|tel)$/.test(e.type) && e.value && !/cc-/i.test(e.autocomplete || '') && (!pw || e.compareDocumentPosition(pw) & 4)).reverse();
         const u = ins.find(e => IDENT.test(attrs(e))) || (pw ? ins[0] : null);
         return u ? u.value.slice(0, 200) : '';
       };
-      // Devuelve una promesa que se cumple cuando Sombra ha recogido el aviso (o null).
       // Inicio de sesión en dos pasos (primero el correo, luego la contraseña en otra página):
-      // en el primer paso se avisa a Sombra del usuario (sin contraseña), para que en el segundo
-      // la contraseña se guarde con su usuario y no pise la de otra cuenta de la misma web.
+      // mientras se escribe el usuario del primer paso se avisa a Sombra (sin contraseña), para
+      // que en el segundo la contraseña se guarde con su usuario y no pise la de otra cuenta de
+      // la misma web. Solo un primer paso de verdad: un único campo escrito, de usuario o correo.
+      // No retrasa ni toca el envío del formulario.
+      const identPush = f => {
+        try {
+          if (!f || f.tagName !== 'INPUT' || !/^(text|email|tel)$/.test(f.type)) return;
+          const root = f.closest('form') || document;
+          if (root.querySelector('input[type=password]')) return;
+          const ins = [...root.querySelectorAll('input')].filter(e => vis(e) && /^(text|email|tel)$/.test(e.type) && e.value);
+          if (ins.length !== 1 || ins[0] !== f) return;
+          if (!(f.type === 'email' || /username|email/i.test(f.autocomplete || '') || /user|mail|login|usuario|correo|ident/i.test(attrs(f)))) return;
+          const user = f.value.slice(0, 200);
+          if (user.length < 3) return;
+          // Solo el último usuario escrito (sin acumular avisos si la pestaña no es la activa).
+          for (let i = pend.length - 1; i >= 0; i--) if (!pend[i].pass) pend.splice(i, 1);
+          pend.push({ user, pass: '', done: () => {} });
+        } catch (err) {}
+      };
+      let identTimer = 0;
+      addEventListener('input', e => { clearTimeout(identTimer); identTimer = setTimeout(() => identPush(e.target), 600); }, true);
+      // Al salir del campo (o pulsar Intro) se avisa ya, con el usuario completo.
+      addEventListener('change', e => { clearTimeout(identTimer); identPush(e.target); }, true);
+      // Devuelve una promesa que se cumple cuando Sombra ha recogido el aviso (o null).
       const grab = (t) => {
         try {
           const root = (t && t.closest && t.closest('form')) || document;
           const pws = [...root.querySelectorAll('input[type=password]')].filter(e => e.value && vis(e) && !notPass(e));
-          if (!pws.length) {
-            // Solo un primer paso de verdad: un único campo escrito, y que sea de usuario o correo.
-            const ins = [...root.querySelectorAll('input')].filter(e => vis(e) && /^(text|email|tel)$/.test(e.type) && e.value);
-            const one = ins.length === 1 ? ins[0] : null;
-            if (!one || !(one.type === 'email' || /username|email/i.test(one.autocomplete || '') || /user|mail|login|usuario|correo|ident/i.test(attrs(one)))) return null;
-            const user = one.value.slice(0, 200);
-            const k = user + '\n';
-            if (!sent.has(k)) sent.set(k, new Promise(done => pend.push({ user, pass: '', done })));
-            return sent.get(k);
-          }
+          if (!pws.length) return null;
           const pass = pws[pws.length - 1].value;
           if (pass.length > 512) return null;
           const user = userOf(root, pws[0]);
@@ -614,12 +627,15 @@ fn tab_url(sh: &Shared, id: u32) -> String {
 /// AutoFirma (firmar con el certificado digital en webs de la administración). Solo en
 /// pestañas normales: en modo Sombra diría quién eres. Nunca se abre sola: Sombra pregunta
 /// antes (una web, o un anuncio dentro de ella, no puede abrir puertos de este PC por su
-/// cuenta) y la abre ella misma. Un reintento de la misma pestaña en los 10 minutos que dura
-/// el permiso (AutoFirma prueba con puertos nuevos) no vuelve a preguntar.
+/// cuenta) y la abre ella misma. Si dices que sí, la misma web en la misma pestaña puede volver
+/// a abrirla durante 10 minutos sin preguntar (AutoFirma reintenta con puertos nuevos); si
+/// dices que no, esa web no vuelve a preguntar en un minuto.
 fn open_afirma(sh: &Arc<Shared>, id: u32, private: bool, uri: &str) {
-    // Pestaña a la que ya dijiste que sí, y hasta cuándo.
-    static GRANTED: Mutex<Option<(u32, std::time::Instant)>> = Mutex::new(None);
-    static ASKING: Mutex<Option<std::collections::HashSet<u32>>> = Mutex::new(None);
+    use std::time::Instant;
+    // (pestaña, web, hasta cuándo, si dijiste que sí).
+    static ANSWER: Mutex<Vec<(u32, String, Instant, bool)>> = Mutex::new(Vec::new());
+    // Preguntas en curso por pestaña, con los enlaces que llegan mientras tanto (reintentos).
+    static ASKING: Mutex<Option<std::collections::HashMap<u32, Vec<String>>>> = Mutex::new(None);
     if private {
         notice_once(sh, "afirmaSombra", tab_url(sh, id));
         return;
@@ -627,32 +643,54 @@ fn open_afirma(sh: &Arc<Shared>, id: u32, private: bool, uri: &str) {
     if uri.len() > 8000 || uri.chars().any(|c| c.is_control()) {
         return;
     }
-    if GRANTED.lock().is_some_and(|(t, until)| t == id && std::time::Instant::now() < until) {
-        sh.start_afirma(uri);
-        launch_uri(uri);
-        return;
+    let host = host_of(&tab_url(sh, id));
+    let previous = {
+        let mut a = ANSWER.lock();
+        a.retain(|(_, _, until, _)| Instant::now() < *until);
+        a.iter().find(|(t, h, _, _)| *t == id && *h == host).map(|(_, _, _, yes)| *yes)
+    };
+    match previous {
+        Some(true) => {
+            sh.start_afirma(uri);
+            launch_uri(uri);
+            return;
+        }
+        Some(false) => return,
+        None => {}
     }
-    if !ASKING.lock().get_or_insert_with(Default::default).insert(id) {
-        return;
+    {
+        let mut g = ASKING.lock();
+        let m = g.get_or_insert_with(Default::default);
+        if let Some(waiting) = m.get_mut(&id) {
+            if waiting.len() < 8 {
+                waiting.push(uri.to_string());
+            }
+            return;
+        }
+        m.insert(id, vec![uri.to_string()]);
     }
-    let (sh2, uri) = (sh.clone(), uri.to_string());
+    let sh2 = sh.clone();
     tauri::async_runtime::spawn(async move {
-        let installed = tauri::async_runtime::spawn_blocking(crate::autofirma_installed).await.unwrap_or(false);
+        // En Windows se mira si está instalada (registra el protocolo afirma://). En Linux no:
+        // según cómo se instale (snap, flatpak...) la comprobación falla aunque esté.
+        let installed = !cfg!(windows) || tauri::async_runtime::spawn_blocking(crate::autofirma_installed).await.unwrap_or(false);
         let ok = if installed {
-            let host = host_of(&tab_url(&sh2, id));
-            sh2.ask_user("afirma", serde_json::json!({ "host": host }), format!("{host} quiere abrir AutoFirma")).await
+            sh2.ask_user("afirma", serde_json::json!({ "host": host.clone() }), format!("{host} quiere abrir AutoFirma")).await
         } else {
             notice_once(&sh2, "afirmaMissing", String::new());
             false
         };
-        if let Some(s) = ASKING.lock().as_mut() {
-            s.remove(&id);
-        }
+        let uris = ASKING.lock().as_mut().and_then(|m| m.remove(&id)).unwrap_or_default();
+        let until = Instant::now() + Duration::from_secs(if ok { 600 } else { 60 });
+        ANSWER.lock().push((id, host, until, ok));
         if ok {
-            *GRANTED.lock() = Some((id, std::time::Instant::now() + Duration::from_secs(600)));
-            sh2.start_afirma(&uri);
+            for u in &uris {
+                sh2.start_afirma(u);
+            }
             sh2.sec("afirma", serde_json::json!({}), "AutoFirma: la web puede hablar con ella en este PC durante 10 minutos".into());
-            launch_uri(&uri);
+            if let Some(last) = uris.last() {
+                launch_uri(last);
+            }
         }
     });
 }
