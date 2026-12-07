@@ -1114,7 +1114,9 @@ listen('captcha', (ev) => showAlert('captcha', t('captcha', { h: ev.payload }), 
 listen('intruder', (ev) => showAlert('intruder', t('intruder', { m: logText(ev.payload) }), [[t('ok'), '', null]]));
 listen('notice', (ev) => {
   const p = ev.payload;
-  const msg = typeof p === 'string' ? p : (has('notice_' + p.code) ? t('notice_' + p.code) : p.message);
+  // Ventana bloqueada: el aviso dice a qué web iba (solo el nombre, sin el resto de la dirección).
+  const popupHost = p && p.code === 'popupBlocked' ? (() => { try { return new URL(p.url).hostname; } catch { return ''; } })() : '';
+  const msg = typeof p === 'string' ? p : (p.code === 'popupBlocked' ? t('notice_popupBlocked', { h: popupHost }) : has('notice_' + p.code) ? t('notice_' + p.code) : p.message);
   // Certificado o AutoFirma en modo Sombra: se ofrece abrir la misma web en una pestaña normal.
   // El mismo aviso ya a la vista: no se repite.
   if ([...$('alerts').querySelectorAll('.alert.notice .msg')].some(m => m.textContent === msg)) return;
@@ -1122,7 +1124,9 @@ listen('notice', (ev) => {
   // portada de la web (Sombra ya quita el resto de la dirección).
   const btns = [[t('ok'), 'primary', null]];
   // Un .onion que una web normal quiso abrir: solo si tú lo pides, y en una pestaña Sombra.
-  if (p && p.code === 'onionFromWeb' && /^https?:/.test(p.url || '')) btns.push([t('openSombra'), '', () => invoke('new_tab', { url: p.url, private: true })]);
+  // Ventana bloqueada: «Abrir» la abre en una pestaña del mismo modo que la que la pidió.
+  if (p && p.code === 'popupBlocked' && /^https?:/.test(p.url || '')) btns.push([t('openPopup'), '', () => invoke('new_tab', { url: p.url, private: !!p.private })]);
+  else if (p && p.code === 'onionFromWeb' && /^https?:/.test(p.url || '')) btns.push([t('openSombra'), '', () => invoke('new_tab', { url: p.url, private: true })]);
   else if (p && /^https?:/.test(p.url || '')) btns.push([t('openNormal'), '', () => invoke('new_tab', { url: p.url, private: false })]);
   showAlert('notice', msg, btns);
 });

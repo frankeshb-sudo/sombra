@@ -197,6 +197,8 @@ I18N.ja = {
   notice_afirmaSombra: "このサイトが AutoFirma を開こうとしています。Sombra モードでは身元がわかってしまうため開きません。通常タブで開いてください。",
   openNormal: "通常タブで開く",
   notice_onionFromWeb: "通常のサイトが .onion アドレスを勝手に開こうとしました。Sombra は自動では開きません。そのサイトがあなたの本当の IP と Tor での訪問を結び付けるおそれがあるためです。行きたい場合は自分で開いてください。",
+  notice_popupBlocked: "Sombra は {h} へのウィンドウをブロックしました。サイトはクリックを利用してこうしたウィンドウを開きます（ほとんどが広告）。必要なら開いてください。",
+  openPopup: "開く",
   openSombra: "Sombra タブで開く",
   fsNote: "{host} が全画面表示中 · Esc キーで終了",
   log_afirma: "AutoFirma を開きました：サイトは 10 分間この PC 上の AutoFirma と通信できます",

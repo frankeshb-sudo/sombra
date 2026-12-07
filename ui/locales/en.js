@@ -197,6 +197,8 @@ I18N.en = {
   notice_afirmaSombra: "This website wants to open AutoFirma. In Sombra mode it does not open, because it would reveal who you are. Open it in a normal tab.",
   openNormal: "Open in normal tab",
   notice_onionFromWeb: "A normal website tried to open a .onion address by itself. Sombra doesn't open it automatically: that site could link your real IP with your Tor visit. If you want to go, open it yourself.",
+  notice_popupBlocked: "Sombra blocked a window to {h}: sites open these using your click, almost always for ads. If you wanted it, open it.",
+  openPopup: "Open",
   openSombra: "Open in Sombra tab",
   fsNote: "{host} is now full screen · press Esc to exit",
   log_afirma: "AutoFirma opened: the website can talk to it on this PC for 10 minutes",

@@ -459,11 +459,51 @@ fn privacy_script(seed: u32, strict: bool, yt: bool, private: bool) -> String {
     let lastGesture = -1e9;
     const gesture = e => { if (e.isTrusted) lastGesture = now(); };
     for (const k of ['pointerdown', 'keydown', 'click', 'touchend']) addEventListener(k, gesture, true);
-    wrap(window, 'open', orig => function () {
+    // Ventanas a OTRA web: las webs de publicidad las abren aprovechando tu clic (al pulsar
+    // «ver», un episodio...), así que el clic no basta. Si una ventana nueva va a una web
+    // distinta de la que tienes abierta, no se abre: Sombra te avisa con «Abrir» por si la
+    // querías. Se exceptúan los enlaces normales que pulsas tú (visibles y con contenido).
+    // Se compara con la web de la pestaña (también desde un anuncio dentro de un recuadro).
+    const realOpen = window.open;
+    const base = h => { const p = String(h || '').toLowerCase().replace(/\.$/, '').split('.'); return p.length > 2 && p[p.length - 1].length === 2 && p[p.length - 2].length <= 3 ? p.slice(-3).join('.') : p.slice(-2).join('.'); };
+    const topHost = (() => { try { const a = location.ancestorOrigins; return a && a.length ? new URL(a[a.length - 1]).hostname : location.hostname; } catch (e) { return location.hostname; } })();
+    const otherSite = u => { try { const d = new URL(u, location.href); return /^https?:$/.test(d.protocol) && base(d.hostname) !== base(topHost) ? d.href : ''; } catch (e) { return ''; } };
+    const blockPopup = href => { try { realOpen.call(window, 'about:blank#sombra-popup:' + encodeURIComponent(href)); } catch (e) {} };
+    wrap(window, 'open', orig => function (u) {
       if (navigator.userActivation && !navigator.userActivation.isActive) return null;
       if (now() - lastGesture > 5000) return null;
+      const other = otherSite(u === undefined ? '' : String(u));
+      if (other) { blockPopup(other); return null; }
       return orig.apply(this, arguments);
     });
+    // Enlaces que abren ventana nueva hacia otra web: bloqueados si el clic lo hace un script
+    // o si el enlace es una trampa (invisible, vacío o tapando media pantalla).
+    addEventListener('click', e => {
+      try {
+        const a = e.target && e.target.closest && e.target.closest('a[href]');
+        if (!a) return;
+        const tg = (a.getAttribute('target') || (document.querySelector('base[target]') || {}).target || '').toLowerCase();
+        if (!tg || ['_self', '_top', '_parent'].includes(tg)) return;
+        const other = otherSite(a.href);
+        if (!other) return;
+        let trap = !e.isTrusted;
+        if (!trap) {
+          const r = a.getBoundingClientRect(); const s = getComputedStyle(a);
+          trap = r.width * r.height > 0.5 * innerWidth * innerHeight || +s.opacity < 0.1 || s.visibility === 'hidden'
+            || (!a.textContent.trim() && !a.querySelector('img,svg,picture,video,canvas') && s.backgroundImage === 'none');
+        }
+        if (trap) { e.preventDefault(); e.stopImmediatePropagation(); blockPopup(other); }
+      } catch (err) {}
+    }, true);
+    // Un recuadro vacío (about:blank) trae su propio window.open sin vigilar: se le pone este.
+    try {
+      const mine = window.open;
+      const guard = w => { try { if (w && w.open !== mine && w.location.href === 'about:blank') Object.defineProperty(w, 'open', { value: function () { return mine.apply(window, arguments); }, writable: true, configurable: true }); } catch (e) {} };
+      const dw = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow');
+      getter(HTMLIFrameElement.prototype, 'contentWindow', function () { const w = dw.get.call(this); guard(w); return w; });
+      const dd = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentDocument');
+      getter(HTMLIFrameElement.prototype, 'contentDocument', function () { const doc = dd.get.call(this); try { guard(doc && doc.defaultView); } catch (e) {} return doc; });
+    } catch (e) {}
     if (navigator.getBattery) hide(Navigator.prototype, 'getBattery');
     getter(Navigator.prototype, 'hardwareConcurrency', () => 4);
     getter(Navigator.prototype, 'deviceMemory', () => 8);
@@ -669,6 +709,24 @@ fn notice_once(sh: &Shared, code: &str, url: String) {
         l.push((code.to_string(), std::time::Instant::now()));
     }
     sh.emit("notice", serde_json::json!({ "code": code, "message": code, "url": url }));
+}
+
+/// Solo en pruebas (SOMBRA_SECTEST=anuncios): apagar el bloqueo por dirección completa y medir
+/// cuánto tiempo gasta Sombra decidiendo (para comprobar que sigue siendo ligera).
+#[cfg(debug_assertions)]
+pub static URL_BLOCK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+#[cfg(debug_assertions)]
+pub static URL_BLOCK_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+#[cfg(debug_assertions)]
+pub static URL_BLOCK_N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+#[cfg(debug_assertions)]
+struct UrlBlockTimer(std::time::Instant);
+#[cfg(debug_assertions)]
+impl Drop for UrlBlockTimer {
+    fn drop(&mut self) {
+        URL_BLOCK_NS.fetch_add(self.0.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        URL_BLOCK_N.fetch_add(1, Ordering::Relaxed);
+    }
 }
 
 fn tab_url(sh: &Shared, id: u32) -> String {
@@ -1277,6 +1335,84 @@ fn windows_hooks(pw: tauri::webview::PlatformWebview, sh: Arc<Shared>, id: u32, 
                     })),
                     &mut token,
                 );
+            }
+        }
+        // Publicidad y rastreadores con la dirección completa de cada petición (el proxy solo ve
+        // el nombre del servidor, así que las reglas por ruta de las listas no actuaban y se
+        // colaban los anuncios de redes que cambian de servidor). La página principal (DOCUMENT)
+        // no se toca: nunca se bloquea la web que abres tú.
+        {
+            use webview2_com::Microsoft::Web::WebView2::Win32::{
+                ICoreWebView2_2, ICoreWebView2_22, COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT,
+                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING,
+                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET,
+                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST,
+                COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+            };
+            let env = core.cast::<ICoreWebView2_2>().and_then(|c| c.Environment());
+            let filter = windows_core::w!("*");
+            let added = match core.cast::<ICoreWebView2_22>() {
+                Ok(c22) => c22.AddWebResourceRequestedFilterWithRequestSourceKinds(
+                    filter,
+                    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+                    COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+                ),
+                Err(_) => core.AddWebResourceRequestedFilter(filter, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL),
+            };
+            match (added, env) {
+                (Ok(()), Ok(env)) => {
+                    let sh2 = sh.clone();
+                    let _ = core.add_WebResourceRequested(
+                        &webview2_com::WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
+                            let Some(a) = args else { return Ok(()) };
+                            if !sh2.blocking_enabled.load(Ordering::Relaxed) {
+                                return Ok(());
+                            }
+                            #[cfg(debug_assertions)]
+                            if !URL_BLOCK.load(Ordering::Relaxed) {
+                                return Ok(());
+                            }
+                            #[cfg(debug_assertions)]
+                            let _t = UrlBlockTimer(std::time::Instant::now());
+                            let mut ctx = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
+                            a.ResourceContext(&mut ctx)?;
+                            let kind = match ctx {
+                                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT => return Ok(()),
+                                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT => "script",
+                                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE => "image",
+                                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET => "stylesheet",
+                                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST | COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH => "xmlhttprequest",
+                                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA => "media",
+                                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT => "font",
+                                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET => "websocket",
+                                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING => "ping",
+                                _ => "other",
+                            };
+                            let mut p = PWSTR::null();
+                            a.Request()?.Uri(&mut p)?;
+                            let uri = webview2_com::take_pwstr(p);
+                            if !(uri.starts_with("https://") || uri.starts_with("http://") || uri.starts_with("wss://") || uri.starts_with("ws://")) {
+                                return Ok(());
+                            }
+                            let Some(b) = sh2.blocker() else { return Ok(()) };
+                            let page = tab_url(&sh2, id);
+                            let page = if page.starts_with("http") { page } else { uri.clone() };
+                            if let Some(k) = b.check_url(&uri, &page, kind) {
+                                match k {
+                                    crate::blocker::BlockKind::Ad => sh2.stats.ads.fetch_add(1, Ordering::Relaxed),
+                                    crate::blocker::BlockKind::Tracker => sh2.stats.trackers.fetch_add(1, Ordering::Relaxed),
+                                };
+                                sh2.stats.page_blocked.fetch_add(1, Ordering::Relaxed);
+                                let resp = env.CreateWebResourceResponse(None, 403, windows_core::w!("Blocked"), windows_core::w!(""))?;
+                                a.SetResponse(&resp)?;
+                            }
+                            Ok(())
+                        })),
+                        &mut token,
+                    );
+                }
+                (Err(e), _) | (_, Err(e)) => log::warn!("bloqueo por dirección completa no disponible: {e}"),
             }
         }
         if let Ok(w18) = core.cast::<ICoreWebView2_18>() {
@@ -1899,6 +2035,32 @@ fn create_view(app: &AppHandle, sh: &Arc<Shared>, id: u32, url: url::Url) -> any
             // Como mucho 3 cada 10 s por pestaña (además del clic que pide el script).
             if !popup_allowed(id) {
                 log::warn!("ventana emergente descartada (demasiadas) en la pestaña {id}");
+            } else if let Some(f) = (u.scheme() == "about").then(|| u.fragment()).flatten().and_then(|f| f.strip_prefix("sombra-popup:")) {
+                // La página no abrió una ventana a otra web (ver el script de privacidad): aviso
+                // con «Abrir». La dirección llega codificada; se descodifica con el propio url.
+                let dest = url::Url::parse(&format!("http://x/?u={f}"))
+                    .ok()
+                    .and_then(|q| q.query_pairs().find(|(k, _)| k == "u").map(|(_, v)| v.into_owned()))
+                    .and_then(|s| url::Url::parse(&s).ok())
+                    .filter(|d| matches!(d.scheme(), "http" | "https"));
+                if let Some(d) = dest {
+                    sh_new.stats.ads.fetch_add(1, Ordering::Relaxed);
+                    sh_new.stats.page_blocked.fetch_add(1, Ordering::Relaxed);
+                    log::warn!("ventana a otra web bloqueada en la pestaña {id}: {}", d.host_str().unwrap_or(""));
+                    let host = d.host_str().unwrap_or("").to_owned();
+                    if !private && is_onion(&d) {
+                        notice_once(&sh_new, "onionFromWeb", d.to_string());
+                    } else if !crate::proxy::is_local(&host) {
+                        sh_new.emit("notice", serde_json::json!({ "code": "popupBlocked", "message": "popupBlocked", "url": d.to_string(), "private": private }));
+                    }
+                }
+            } else if sh_new.blocking_enabled.load(Ordering::Relaxed)
+                && sh_new.blocker().is_some_and(|b| b.check_popup(u.as_str(), &tab_url(&sh_new, id)))
+            {
+                // Publicidad que se aprovecha de tu clic (al pulsar «ver», «descargar»...).
+                sh_new.stats.ads.fetch_add(1, Ordering::Relaxed);
+                sh_new.stats.page_blocked.fetch_add(1, Ordering::Relaxed);
+                log::warn!("ventana de publicidad bloqueada en la pestaña {id}: {}", u.host_str().unwrap_or(""));
             } else if !private && is_onion(&u) {
                 notice_once(&sh_new, "onionFromWeb", u.to_string());
             } else if matches!(u.scheme(), "http" | "https") {

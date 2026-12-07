@@ -197,6 +197,8 @@ I18N.es = {
   notice_afirmaSombra: "Esta web quiere abrir AutoFirma. En modo Sombra no se abre, porque diría quién eres. Ábrela en una pestaña normal.",
   openNormal: "Abrir en pestaña normal",
   notice_onionFromWeb: "Una web normal ha intentado abrir una dirección .onion por su cuenta. Sombra no la abre sola: esa web podría unir tu IP real con tu visita por Tor. Si quieres ir, ábrela tú.",
+  notice_popupBlocked: "Sombra ha bloqueado una ventana de {h}: las webs la abren aprovechando tu clic, casi siempre para publicidad. Si la querías, ábrela.",
+  openPopup: "Abrir",
   openSombra: "Abrir en pestaña Sombra",
   fsNote: "{host} está a pantalla completa · pulsa Esc para salir",
   log_afirma: "AutoFirma abierta: la web puede hablar con ella en este PC durante 10 minutos",
