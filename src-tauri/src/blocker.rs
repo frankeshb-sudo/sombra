@@ -180,4 +180,24 @@ mod tests {
         // Subdominio de país y ruta con huella en minúsculas: es lo normal de un CDN, no se toca.
         assert_eq!(b.check_url("https://eu.cdnejemplo.com/a1b2c3d4e5f6/12345", web, "script"), None);
     }
+
+    #[test]
+    fn reglas_propias_plan_b_de_voe() {
+        let b = Blocker::new();
+        let voe = "https://voe.sx/e/gojmll1ekfcj";
+        // El visto en VOE, todo lo que cuelga de su dominio, y otro inventado con la misma forma.
+        assert_eq!(b.check_url("https://adpfubcpihij.in/mcawi", voe, "script"), Some(BlockKind::Ad));
+        assert_eq!(b.check_url("https://adpfubcpihij.in/vt/lcev/tzuhhao?zi=531", voe, "script"), Some(BlockKind::Ad));
+        assert_eq!(b.check_url("https://www.adpfubcpihij.in/static/image/pn/5bd/da8/e0a/5bdda8e0a72aceef38f465e987a0c099bf0ee6dd.jpg", voe, "image"), Some(BlockKind::Ad));
+        assert_eq!(b.check_url("https://qwertzuiopas.online/kfjeu", voe, "script"), Some(BlockKind::Ad));
+        // Lo normal no se toca: con subdominio, nombre corto, ruta con carpetas, extensión o consulta,
+        // de la propia web, o que no es un script.
+        assert_eq!(b.check_url("https://unpkg.com/react", voe, "script"), None);
+        assert_eq!(b.check_url("https://cdn.cloudflare.com/jquery", voe, "script"), None);
+        assert_eq!(b.check_url("https://qwertzuiopas.online/kfjeu/app", voe, "script"), None);
+        assert_eq!(b.check_url("https://qwertzuiopas.online/kfjeu.js", voe, "script"), None);
+        assert_eq!(b.check_url("https://qwertzuiopas.online/kfjeu?v=1", voe, "script"), None);
+        assert_eq!(b.check_url("https://qwertzuiopas.online/kfjeu", "https://qwertzuiopas.online/", "script"), None);
+        assert_eq!(b.check_url("https://qwertzuiopas.online/kfjeu", voe, "image"), None);
+    }
 }
