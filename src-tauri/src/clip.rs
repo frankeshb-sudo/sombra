@@ -54,15 +54,17 @@ pub fn copy_secret(text: &str) -> Result<(), String> {
         }
         let r = (|| -> windows::core::Result<()> {
             EmptyClipboard()?;
-            put(CF_UNICODETEXT, &data)?;
+            // Primero las marcas: si Windows no las acepta, la contraseña no se copia.
             let zero = 0u32.to_le_bytes();
             for name in ["ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard"] {
                 let w = wide(name);
                 let f = RegisterClipboardFormatW(windows::core::PCWSTR(w.as_ptr()));
-                if f != 0 {
-                    let _ = put(f, &zero);
+                if f == 0 {
+                    return Err(windows::core::Error::from_thread());
                 }
+                put(f, &zero)?;
             }
+            put(CF_UNICODETEXT, &data)?;
             Ok(())
         })();
         let _ = CloseClipboard();
@@ -73,12 +75,21 @@ pub fn copy_secret(text: &str) -> Result<(), String> {
     let seq = unsafe { GetClipboardSequenceNumber() };
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(30));
-        unsafe {
-            if GetClipboardSequenceNumber() == seq && OpenClipboard(None).is_ok() {
-                let _ = EmptyClipboard();
-                let _ = CloseClipboard();
+        // Si otro programa tiene el portapapeles abierto en ese momento, se reintenta un poco.
+        for _ in 0..20 {
+            unsafe {
+                if GetClipboardSequenceNumber() != seq {
+                    return;
+                }
+                if OpenClipboard(None).is_ok() {
+                    let _ = EmptyClipboard();
+                    let _ = CloseClipboard();
+                    return;
+                }
             }
+            std::thread::sleep(std::time::Duration::from_millis(100));
         }
+        log::warn!("no se pudo vaciar el portapapeles a los 30 s");
     });
     Ok(())
 }
