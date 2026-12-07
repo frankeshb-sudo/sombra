@@ -57,6 +57,7 @@ impl Blocker {
             include_str!("../filters/easylist.txt"),
             include_str!("../filters/easylistspanish.txt"),
             include_str!("../filters/cookies.txt"),
+            include_str!("../filters/sombra.txt"),
         ]);
         let privacy = engine_from(&[include_str!("../filters/easyprivacy.txt")]);
         let popups = engine_from(&[
@@ -156,5 +157,27 @@ mod tests {
         // Lo normal de la web no se toca.
         assert_eq!(b.check_url("https://web.example/js/app.js", "https://web.example/", "script"), None);
         assert_eq!(b.check_url("https://web.example/img/portada.jpg", "https://web.example/", "image"), None);
+    }
+
+    #[test]
+    fn reglas_propias_cargadores_de_dominio_cambiante() {
+        let b = Blocker::new();
+        let web = "https://wnv5.gnula.cc/ver-episodio/a-suitable-boy-1x1/";
+        // Los tres cargadores vistos en gnula.cc (y uno inventado con otro nombre: el dominio cambia).
+        for u in [
+            "https://pm.motaflavine.com/rDvWK2dPfRluF/78454",
+            "https://qv.ithielalture.com/tsLRLlEr4Gml92/19633",
+            "https://ug.moulagebaconer.com/s51zCZwAu2A/116828",
+            "https://zx.otronombreraro.cfd/Ab12Cd34Ef5/123456",
+        ] {
+            assert_eq!(b.check_url(u, web, "script"), Some(BlockKind::Ad), "{u}");
+        }
+        // Lo normal no se toca: misma forma pero de la propia web, o rutas corrientes de otros sitios.
+        assert_eq!(b.check_url("https://wnv5.gnula.cc/rDvWK2dPfRluF/78454", web, "script"), None);
+        assert_eq!(b.check_url("https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.js", web, "script"), None);
+        assert_eq!(b.check_url("https://www.youtube.com/watch/dQw4w9WgXcQ/12345", web, "script"), None);
+        assert_eq!(b.check_url("https://zx.otronombreraro.cfd/Ab12Cd34Ef5/123456", web, "image"), None);
+        // Subdominio de país y ruta con huella en minúsculas: es lo normal de un CDN, no se toca.
+        assert_eq!(b.check_url("https://eu.cdnejemplo.com/a1b2c3d4e5f6/12345", web, "script"), None);
     }
 }
