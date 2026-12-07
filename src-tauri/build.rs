@@ -46,6 +46,7 @@ fn main() {
         "vault_never_remove",
         "vault_matches",
         "vault_fill",
+        "copy_secret",
         "cred_answer",
         "window_action",
         "import_sources",

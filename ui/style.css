@@ -172,6 +172,7 @@ html.win #winctl .icon { padding: 0 16px; border-radius: 0; height: 100%; min-he
 .hw-box p { line-height: 1.5; }
 .hw-icon { width: 44px; height: 44px; fill: none; stroke: var(--warn); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 #hw-url { word-break: break-all; }
+#ai-info { overflow-wrap: anywhere; }
 .hw-btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 .hero .moon { width: 64px; height: 64px; fill: var(--accent2); stroke: none; }
 .hero h1 { font-weight: 500; font-size: 28px; margin: 6px 0 4px; letter-spacing: .5px; }

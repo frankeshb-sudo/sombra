@@ -50,6 +50,7 @@
     "allow-vault-never-remove",
     "allow-vault-matches",
     "allow-vault-fill",
+    "allow-copy-secret",
     "allow-cred-answer",
     "allow-window-action",
     "allow-import-sources",
