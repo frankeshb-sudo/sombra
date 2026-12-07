@@ -194,6 +194,17 @@ Abre tu bóveda de Sombra, pulsa <b>Elegir el archivo CSV…</b> y elige ese arc
 <p>Está apagado por defecto y solo escucha en tu propio equipo. La primera vez que una IA se conecta, Sombra te pide permiso; también antes de enviar cualquier formulario. Las IAs nunca ven tus contraseñas ni resuelven CAPTCHAs, y el botón <b>Cortar IA</b> la desconecta al momento.</p>
 </div></details>
 
+<details><summary>¿Puedo usar Sombra con Burp Suite u otro proxy de pruebas? (modo pruebas)</summary><div>
+<p>Sí, para revisar la seguridad de webs tuyas o con permiso. Está escondido para que nadie lo active sin querer: en <b>Ajustes</b>, abajo del todo, pulsa <b>5 veces seguidas</b> sobre la línea de la versión. Aparece <b>Modo pruebas (Burp Suite)</b>: escribe la dirección de Burp (normalmente <code>127.0.0.1:8080</code>) y enciéndelo.</p>
+<ul>
+<li>Solo las <b>pestañas normales</b> pasan por Burp. Las del <b>modo Sombra</b> siguen saliendo solo por Tor, siempre.</li>
+<li>Si Burp no está abierto, las pestañas normales <b>no conectan</b>: Sombra nunca sale directo a escondidas.</li>
+<li>No hace falta instalar el certificado de Burp en Windows: Sombra se lo pide a Burp y lo acepta solo en sus pestañas normales y solo mientras el modo está encendido.</li>
+<li>Mientras está encendido, el escudo se pone en rojo («Modo pruebas»). Todo lo que hagas en pestañas normales, contraseñas incluidas, queda a la vista en Burp: no lo uses para navegar a diario.</li>
+<li>Solo admite una dirección de tu propio equipo, no se guarda nunca y se apaga al cerrar Sombra.</li>
+</ul>
+</div></details>
+
 <h2>Otros</h2>
 
 <details><summary>¿Cómo desinstalo Sombra?</summary><div>

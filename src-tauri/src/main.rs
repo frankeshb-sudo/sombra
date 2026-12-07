@@ -8,6 +8,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod blocker;
+mod burp;
 mod clip;
 mod control;
 mod doh;
@@ -95,6 +96,7 @@ fn get_state(sh: Sh) -> Value {
             "connections": sh.stats.connections.load(Ordering::Relaxed),
         },
         "blocker_ready": sh.blocker().is_some(),
+        "burp": sh.burp.lock().as_ref().map(|b| json!({ "addr": b.addr.to_string(), "ca": b.ca.is_some() })),
         "settings": *sh.settings.lock(),
         "bookmarks": *sh.bookmarks.lock(),
         "control": {
@@ -271,6 +273,28 @@ async fn new_identity(app: AppHandle, sh: Sh<'_>) -> Result<(), String> {
         tabs::new_tab_mode(&app, &sh, None, true).await.map_err(e2s)?;
     }
     Ok(())
+}
+
+/// Modo pruebas (Burp Suite): `addr` encendido hacia esa dirección; vacío o ausente, apagado.
+/// No se guarda nunca. Devuelve si ya se tiene el certificado de Burp.
+#[tauri::command]
+async fn set_burp(sh: Sh<'_>, addr: Option<String>) -> Result<Value, String> {
+    let sh: Arc<Shared> = sh.inner().clone();
+    let Some(a) = addr.filter(|a| !a.trim().is_empty()) else {
+        if sh.burp.lock().take().is_some() {
+            sh.sec("burpOff", json!({}), "Modo pruebas apagado".into());
+        }
+        return Ok(json!({ "on": false, "ca": false }));
+    };
+    let addr = burp::parse_addr(&a)?;
+    *sh.burp.lock() = Some(burp::Burp { addr, ca: None });
+    sh.sec("burpOn", json!({ "addr": addr.to_string() }), format!("Modo pruebas encendido: las pestañas normales salen por {addr}"));
+    let ca = burp::fetch_ca(addr).await.ok();
+    let got = ca.is_some();
+    if let Some(cur) = sh.burp.lock().as_mut().filter(|c| c.addr == addr) {
+        cur.ca = ca;
+    }
+    Ok(json!({ "on": true, "ca": got }))
 }
 
 #[tauri::command]
@@ -1001,6 +1025,7 @@ fn main() {
             set_country,
             new_identity,
             set_blocking,
+            set_burp,
             add_bookmark,
             remove_bookmark,
             set_control,

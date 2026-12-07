@@ -323,6 +323,9 @@ pub struct Shared {
     /// Último motivo por el que no se pudo conectar con cada web (ver proxy), para explicarlo
     /// en la página de error. Solo en memoria y solo unos segundos.
     net_fail: Mutex<HashMap<String, (&'static str, std::time::Instant)>>,
+    /// Modo pruebas (Burp Suite): adónde salen las pestañas normales. Solo en memoria: al
+    /// cerrar Sombra se apaga. Ver burp.rs.
+    pub burp: Mutex<Option<crate::burp::Burp>>,
 }
 
 pub fn now() -> u64 {
@@ -368,6 +371,7 @@ impl Shared {
             session_dirty: AtomicBool::new(false),
             site_perms: Mutex::new(site_perms),
             net_fail: Mutex::new(HashMap::new()),
+            burp: Mutex::new(None),
         });
         if migrated {
             sh.save_settings();

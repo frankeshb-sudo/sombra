@@ -193,6 +193,14 @@
             <button id="btn-clean" class="btn primary" data-t="cleanNow"></button>
             <p id="clean-msg" class="ok-msg hidden" role="status"></p>
           </section>
+          <!-- Modo pruebas (Burp Suite): escondido; aparece al pulsar 5 veces en la versión. -->
+          <section class="card hidden" id="burp-card">
+            <h3 data-t="burpTitle"></h3>
+            <p class="muted small" data-t="burpNote"></p>
+            <input id="burp-addr" class="field" spellcheck="false" value="127.0.0.1:8080" aria-label="Burp">
+            <label class="switch"><input type="checkbox" id="burp-on"><span data-t="burpOn"></span></label>
+            <p id="burp-msg" class="priv" role="status"></p>
+          </section>
           <p class="muted small center"><span id="app-ver">Sombra</span> · GPL-3.0 · <span data-t="noTelemetry"></span></p>
         </div>
 

@@ -194,6 +194,17 @@ Unlock your Sombra vault, click <b>Choose the CSV file…</b> and pick that file
 <p>It's off by default and only listens on your own device. The first time an AI connects, Sombra asks for your permission, and again before submitting any form. AIs never see your passwords or solve CAPTCHAs, and the <b>Disconnect AI</b> button disconnects it instantly.</p>
 </div></details>
 
+<details><summary>Can I use Sombra with Burp Suite or another testing proxy? (testing mode)</summary><div>
+<p>Yes, to test the security of your own websites or ones you have permission for. It is hidden so nobody turns it on by accident: in <b>Settings</b>, at the very bottom, click the version line <b>5 times in a row</b>. <b>Testing mode (Burp Suite)</b> appears: type Burp's address (usually <code>127.0.0.1:8080</code>) and turn it on.</p>
+<ul>
+<li>Only <b>normal tabs</b> go through Burp. <b>Sombra mode</b> tabs always go out through Tor only.</li>
+<li>If Burp is not running, normal tabs <b>do not connect</b>: Sombra never silently goes direct.</li>
+<li>You don't need to install Burp's certificate in Windows: Sombra asks Burp for it and trusts it only in its normal tabs and only while testing mode is on.</li>
+<li>While it is on, the shield turns red ("Testing mode"). Everything you do in normal tabs, passwords included, is visible in Burp: don't use it for everyday browsing.</li>
+<li>It only accepts an address on your own computer, is never saved and turns off when you close Sombra.</li>
+</ul>
+</div></details>
+
 <h2>Other</h2>
 
 <details><summary>How do I uninstall Sombra?</summary><div>
