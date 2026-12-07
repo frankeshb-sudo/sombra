@@ -15,6 +15,32 @@ pub enum BlockKind {
 pub struct Blocker {
     ads: Engine,
     privacy: Engine,
+    /// Reglas de ventanas emergentes de las listas (`$popup`).
+    popups: Engine,
+}
+
+/// adblock-rust no aplica la opción `$popup` (la ignora), así que esas reglas nunca actuaban y
+/// las webs abrían pestañas de publicidad aprovechando tu clic. Se sacan de las listas y se
+/// cargan como reglas de documento (`$document`), que es lo que es la ventana nueva.
+fn popup_rules(list: &str) -> String {
+    let mut out = String::new();
+    for line in list.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('!') || line.contains("##") || line.contains("#@#") || line.contains("#?#") || line.contains("#$#") {
+            continue;
+        }
+        let Some((pat, opts)) = line.rsplit_once('$') else { continue };
+        let opts: Vec<&str> = opts.split(',').collect();
+        if !opts.contains(&"popup") {
+            continue;
+        }
+        let opts: Vec<&str> = opts.into_iter().map(|o| if o == "popup" { "document" } else { o }).collect();
+        out.push_str(pat);
+        out.push('$');
+        out.push_str(&opts.join(","));
+        out.push('\n');
+    }
+    out
 }
 
 fn engine_from(lists: &[&str]) -> Engine {
@@ -33,7 +59,23 @@ impl Blocker {
             include_str!("../filters/cookies.txt"),
         ]);
         let privacy = engine_from(&[include_str!("../filters/easyprivacy.txt")]);
-        Self { ads, privacy }
+        let popups = engine_from(&[
+            &popup_rules(include_str!("../filters/easylist.txt")),
+            &popup_rules(include_str!("../filters/easylistspanish.txt")),
+        ]);
+        Self { ads, privacy, popups }
+    }
+
+    /// ¿Es de publicidad esta ventana nueva? `url` es adónde va y `page` la web que la abre.
+    /// Mira las reglas de ventanas emergentes y, además, si va a un servidor de anuncios o
+    /// rastreadores conocido (muchas pasan primero por uno que luego redirige).
+    pub fn check_popup(&self, url: &str, page: &str) -> bool {
+        if let Ok(req) = Request::new(url, page, "document", "GET") {
+            if self.popups.check_network_request(&req).should_block() {
+                return true;
+            }
+        }
+        url::Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_owned)).is_some_and(|h| self.check_host(&h).is_some())
     }
 
     /// Decide si una conexión a `host` debe bloquearse.
@@ -95,6 +137,15 @@ fn join_css(sel: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reglas_de_ventanas_emergentes() {
+        let b = Blocker::new();
+        // EasyList: ||closercopy.cfd^$popup (antes se ignoraba).
+        assert!(b.check_popup("https://closercopy.cfd/abc", "https://web.example/"));
+        assert!(!b.check_popup("https://www.wikipedia.org/", "https://web.example/"));
+        assert_eq!(popup_rules("||a.example^$popup\n||b.example^$script\n/x/$popup,third-party\n"), "||a.example^$document\n/x/$document,third-party\n");
+    }
 
     #[test]
     fn reglas_por_ruta_con_la_direccion_completa() {

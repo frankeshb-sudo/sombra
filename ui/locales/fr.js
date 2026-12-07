@@ -197,6 +197,8 @@ I18N.fr = {
   notice_afirmaSombra: "Ce site veut ouvrir AutoFirma. En mode Sombra, il ne s'ouvre pas, car il révélerait qui vous êtes. Ouvrez-le dans un onglet normal.",
   openNormal: "Ouvrir dans un onglet normal",
   notice_onionFromWeb: "Un site normal a tenté d'ouvrir une adresse .onion tout seul. Sombra ne l'ouvre pas automatiquement : ce site pourrait relier ta vraie IP à ta visite via Tor. Si tu veux y aller, ouvre-la toi-même.",
+  notice_popupBlocked: "Sombra a bloqué une fenêtre vers {h} : les sites l'ouvrent en profitant de ton clic, presque toujours pour de la publicité. Si tu la voulais, ouvre-la.",
+  openPopup: "Ouvrir",
   openSombra: "Ouvrir dans un onglet Sombra",
   fsNote: "{host} est en plein écran · appuie sur Échap pour quitter",
   log_afirma: "AutoFirma ouvert : le site peut communiquer avec lui sur ce PC pendant 10 minutes",
