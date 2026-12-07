@@ -10,3 +10,12 @@
 ! Se reconoce por la forma, no por el nombre, porque el nombre cambia.
 ! La ruta lleva al menos una mayúscula: las versiones y huellas de las webs normales van en minúsculas.
 /^https:\/\/[a-z]{2}\.[a-z]{5,20}\.[a-z]{2,10}\/[a-z0-9]{0,15}[A-Z][a-zA-Z0-9]{0,15}\/[0-9]{4,7}$/$script,third-party,match-case
+!
+! «Plan B» de la red de los mensajes «Erika is typing…» / «ARE YOU 18+?» (visto en el reproductor
+! VOE de gnula.cc, 2026-12-07). La página de VOE carga https://darnobedienceupscale.com/in.js (ya en
+! EasyList) y, si se bloquea, un script de respaldo lo pide a un dominio inventado:
+!   https://adpfubcpihij.in/mcawi
+! Se bloquea ese dominio y, para cuando lo cambien, la forma: script de otro sitio, dominio de solo
+! dos partes con 10-16 letras y una ruta de 4-6 letras sin nada más (ni carpetas, ni punto, ni ?).
+||adpfubcpihij.in^
+/^https:\/\/[a-z]{10,16}\.[a-z]{2,6}\/[a-z]{4,6}$/$script,third-party,match-case
