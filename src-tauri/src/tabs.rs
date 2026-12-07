@@ -671,6 +671,24 @@ fn notice_once(sh: &Shared, code: &str, url: String) {
     sh.emit("notice", serde_json::json!({ "code": code, "message": code, "url": url }));
 }
 
+/// Solo en pruebas (SOMBRA_SECTEST=anuncios): apagar el bloqueo por dirección completa y medir
+/// cuánto tiempo gasta Sombra decidiendo (para comprobar que sigue siendo ligera).
+#[cfg(debug_assertions)]
+pub static URL_BLOCK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+#[cfg(debug_assertions)]
+pub static URL_BLOCK_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+#[cfg(debug_assertions)]
+pub static URL_BLOCK_N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+#[cfg(debug_assertions)]
+struct UrlBlockTimer(std::time::Instant);
+#[cfg(debug_assertions)]
+impl Drop for UrlBlockTimer {
+    fn drop(&mut self) {
+        URL_BLOCK_NS.fetch_add(self.0.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        URL_BLOCK_N.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 fn tab_url(sh: &Shared, id: u32) -> String {
     sh.tabs.lock().list.iter().find(|t| t.id == id).map(|t| t.url.clone()).unwrap_or_default()
 }
@@ -1277,6 +1295,84 @@ fn windows_hooks(pw: tauri::webview::PlatformWebview, sh: Arc<Shared>, id: u32, 
                     })),
                     &mut token,
                 );
+            }
+        }
+        // Publicidad y rastreadores con la dirección completa de cada petición (el proxy solo ve
+        // el nombre del servidor, así que las reglas por ruta de las listas no actuaban y se
+        // colaban los anuncios de redes que cambian de servidor). La página principal (DOCUMENT)
+        // no se toca: nunca se bloquea la web que abres tú.
+        {
+            use webview2_com::Microsoft::Web::WebView2::Win32::{
+                ICoreWebView2_2, ICoreWebView2_22, COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT,
+                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING,
+                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET,
+                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST,
+                COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+            };
+            let env = core.cast::<ICoreWebView2_2>().and_then(|c| c.Environment());
+            let filter = windows_core::w!("*");
+            let added = match core.cast::<ICoreWebView2_22>() {
+                Ok(c22) => c22.AddWebResourceRequestedFilterWithRequestSourceKinds(
+                    filter,
+                    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+                    COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+                ),
+                Err(_) => core.AddWebResourceRequestedFilter(filter, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL),
+            };
+            match (added, env) {
+                (Ok(()), Ok(env)) => {
+                    let sh2 = sh.clone();
+                    let _ = core.add_WebResourceRequested(
+                        &webview2_com::WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
+                            let Some(a) = args else { return Ok(()) };
+                            if !sh2.blocking_enabled.load(Ordering::Relaxed) {
+                                return Ok(());
+                            }
+                            #[cfg(debug_assertions)]
+                            if !URL_BLOCK.load(Ordering::Relaxed) {
+                                return Ok(());
+                            }
+                            #[cfg(debug_assertions)]
+                            let _t = UrlBlockTimer(std::time::Instant::now());
+                            let mut ctx = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
+                            a.ResourceContext(&mut ctx)?;
+                            let kind = match ctx {
+                                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT => return Ok(()),
+                                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT => "script",
+                                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE => "image",
+                                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET => "stylesheet",
+                                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST | COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH => "xmlhttprequest",
+                                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA => "media",
+                                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT => "font",
+                                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET => "websocket",
+                                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING => "ping",
+                                _ => "other",
+                            };
+                            let mut p = PWSTR::null();
+                            a.Request()?.Uri(&mut p)?;
+                            let uri = webview2_com::take_pwstr(p);
+                            if !(uri.starts_with("https://") || uri.starts_with("http://") || uri.starts_with("wss://") || uri.starts_with("ws://")) {
+                                return Ok(());
+                            }
+                            let Some(b) = sh2.blocker() else { return Ok(()) };
+                            let page = tab_url(&sh2, id);
+                            let page = if page.starts_with("http") { page } else { uri.clone() };
+                            if let Some(k) = b.check_url(&uri, &page, kind) {
+                                match k {
+                                    crate::blocker::BlockKind::Ad => sh2.stats.ads.fetch_add(1, Ordering::Relaxed),
+                                    crate::blocker::BlockKind::Tracker => sh2.stats.trackers.fetch_add(1, Ordering::Relaxed),
+                                };
+                                sh2.stats.page_blocked.fetch_add(1, Ordering::Relaxed);
+                                let resp = env.CreateWebResourceResponse(None, 403, windows_core::w!("Blocked"), windows_core::w!(""))?;
+                                a.SetResponse(&resp)?;
+                            }
+                            Ok(())
+                        })),
+                        &mut token,
+                    );
+                }
+                (Err(e), _) | (_, Err(e)) => log::warn!("bloqueo por dirección completa no disponible: {e}"),
             }
         }
         if let Ok(w18) = core.cast::<ICoreWebView2_18>() {

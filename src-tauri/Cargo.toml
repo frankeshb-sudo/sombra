@@ -59,6 +59,9 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsA
 opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
+# El bloqueador decide en cada petición de la página: optimizado también en pruebas, para medir lo real.
+[profile.dev.package.adblock]
+opt-level = 3
 
 [profile.release]
 opt-level = "s"

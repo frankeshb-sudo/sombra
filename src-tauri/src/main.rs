@@ -1098,7 +1098,7 @@ fn main() {
 
             #[cfg(debug_assertions)]
             if ["SOMBRA_SELFTEST", "SOMBRA_AUDIT"].iter().any(|v| std::env::var(v).is_ok())
-                || std::env::var("SOMBRA_SECTEST").is_ok_and(|v| !["modos", "afirma", "reabrir", "descargas", "cookies", "sesion", "iconos", "menu", "medir", "permisos", "errores", "ventana", "contacto"].contains(&v.as_str()))
+                || std::env::var("SOMBRA_SECTEST").is_ok_and(|v| !["modos", "afirma", "reabrir", "descargas", "cookies", "sesion", "iconos", "menu", "medir", "permisos", "errores", "ventana", "contacto", "anuncios"].contains(&v.as_str()))
             {
                 sh.settings.lock().default_private = true;
             }
@@ -1233,6 +1233,46 @@ fn main() {
                         }
                     }
                     log::warn!("SECTEST menu fin");
+                });
+            }
+
+            // Solo en pruebas (SOMBRA_SECTEST=anuncios): webs pesadas con el bloqueo por dirección
+            // completa encendido y apagado, alternando. Mide la carga, lo bloqueado y el tiempo
+            // que gasta Sombra decidiendo, para que el bloqueo nuevo no haga Sombra más pesada.
+            #[cfg(all(debug_assertions, windows))]
+            if std::env::var("SOMBRA_SECTEST").as_deref() == Ok("anuncios") {
+                let (app2, sh2) = (handle.clone(), sh.clone());
+                tauri::async_runtime::spawn(async move {
+                    use std::sync::atomic::Ordering::Relaxed;
+                    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                    let webs = ["https://www.20minutos.es/", "https://as.com/", "https://www.elmundo.es/", "https://www.xataka.com/"];
+                    for web in webs {
+                        // La primera carga calienta la caché y no cuenta.
+                        for (ronda, on) in [(0, true), (1, false), (1, true), (2, false), (2, true), (3, false), (3, true)] {
+                            tabs::URL_BLOCK.store(on, Relaxed);
+                            let (ads0, tr0) = (sh2.stats.ads.load(Relaxed), sh2.stats.trackers.load(Relaxed));
+                            let (ns0, n0) = (tabs::URL_BLOCK_NS.load(Relaxed), tabs::URL_BLOCK_N.load(Relaxed));
+                            let t0 = std::time::Instant::now();
+                            let Ok(id) = tabs::new_tab_mode(&app2, &sh2, Some(web.into()), false).await else { continue };
+                            tabs::wait_loaded(&sh2, id, 60).await;
+                            let carga = t0.elapsed().as_millis();
+                            tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+                            let js = "(() => { const n = performance.getEntriesByType('navigation')[0]; return JSON.stringify({ load: n ? Math.round(n.loadEventEnd) : -1, dcl: n ? Math.round(n.domContentLoadedEventEnd) : -1, recursos: performance.getEntriesByType('resource').length }); })()";
+                            let pag = tabs::eval_tab(&app2, id, js.into()).await.map(|v| v.to_string()).unwrap_or_default();
+                            let (ns, n) = (tabs::URL_BLOCK_NS.load(Relaxed) - ns0, tabs::URL_BLOCK_N.load(Relaxed) - n0);
+                            log::warn!(
+                                "SECTEST anuncios {web} ronda={ronda} bloqueo_url={on} carga_ms={carga} pagina={pag} anuncios={} rastreadores={} peticiones_vistas={n} decidir_total_us={} decidir_media_us={}",
+                                sh2.stats.ads.load(Relaxed) - ads0,
+                                sh2.stats.trackers.load(Relaxed) - tr0,
+                                ns / 1000,
+                                if n > 0 { ns / n / 1000 } else { 0 }
+                            );
+                            let _ = tabs::close(&app2, &sh2, id).await;
+                            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                        }
+                    }
+                    tabs::URL_BLOCK.store(true, Relaxed);
+                    log::warn!("SECTEST anuncios fin");
                 });
             }
 
@@ -1655,7 +1695,7 @@ fn main() {
 
             // Solo en pruebas (SOMBRA_SECTEST=1): niveles de seguridad y anuncios de YouTube.
             #[cfg(debug_assertions)]
-            if std::env::var("SOMBRA_SECTEST").is_ok_and(|v| !["modos", "afirma", "reabrir", "descargas", "cookies", "sesion", "iconos", "menu", "medir", "permisos", "errores", "ventana", "contacto"].contains(&v.as_str())) {
+            if std::env::var("SOMBRA_SECTEST").is_ok_and(|v| !["modos", "afirma", "reabrir", "descargas", "cookies", "sesion", "iconos", "menu", "medir", "permisos", "errores", "ventana", "contacto", "anuncios"].contains(&v.as_str())) {
                 let (app2, sh2) = (handle.clone(), sh.clone());
                 tauri::async_runtime::spawn(async move {
                     sh2.tor.ensure_started();

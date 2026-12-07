@@ -51,6 +51,21 @@ impl Blocker {
         None
     }
 
+    /// Decide si una petición concreta de una página debe bloquearse, con su dirección completa.
+    /// Así funcionan también las reglas por ruta (`/ads/...`, `/banner.js`), que con solo el
+    /// nombre del servidor no se pueden aplicar: las redes de anuncios cambian de servidor a
+    /// menudo, pero no de ruta. `kind` es el tipo de recurso de adblock ("script", "image"...).
+    pub fn check_url(&self, url: &str, page: &str, kind: &str) -> Option<BlockKind> {
+        let req = Request::new(url, page, kind, "GET").ok()?;
+        if self.privacy.check_network_request(&req).should_block() {
+            return Some(BlockKind::Tracker);
+        }
+        if self.ads.check_network_request(&req).should_block() {
+            return Some(BlockKind::Ad);
+        }
+        None
+    }
+
     /// Selectores CSS a ocultar en una URL concreta (anuncios incrustados, avisos de cookies...).
     pub fn cosmetic_css(&self, url: &str) -> (String, bool, HashSet<String>) {
         let r = self.ads.url_cosmetic_resources(url);
@@ -75,4 +90,20 @@ fn join_css(sel: &[String]) -> String {
         .map(|c| format!("{}{{display:none!important}}", c.join(",")))
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reglas_por_ruta_con_la_direccion_completa() {
+        let b = Blocker::new();
+        // Un servidor cualquiera: por el nombre no se puede saber, por la ruta sí.
+        assert_eq!(b.check_host("cdn-cualquiera.example"), None);
+        assert_eq!(b.check_url("https://cdn-cualquiera.example/js/prebid-library.js", "https://web.example/", "script"), Some(BlockKind::Ad));
+        // Lo normal de la web no se toca.
+        assert_eq!(b.check_url("https://web.example/js/app.js", "https://web.example/", "script"), None);
+        assert_eq!(b.check_url("https://web.example/img/portada.jpg", "https://web.example/", "image"), None);
+    }
 }
