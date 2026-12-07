@@ -22,6 +22,7 @@ fn main() {
         "set_country",
         "new_identity",
         "set_blocking",
+        "set_burp",
         "add_bookmark",
         "remove_bookmark",
         "set_control",

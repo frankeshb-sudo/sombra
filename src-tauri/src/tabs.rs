@@ -908,6 +908,33 @@ fn launch_uri(uri: &str) {
     }
 }
 
+/// Modo pruebas encendido y el certificado de esta web lo ha firmado de verdad Burp
+/// (comprobado con el certificado que dio el propio Burp, ver burp.rs).
+#[cfg(windows)]
+fn burp_cert(sh: &Shared, a: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2ServerCertificateErrorDetectedEventArgs, host: &str) -> bool {
+    let Some(ca) = sh.burp.lock().as_ref().and_then(|b| b.ca.clone()) else { return false };
+    unsafe {
+        let Ok(cert) = a.ServerCertificate() else { return false };
+        let mut p = windows_core::PWSTR::null();
+        if cert.ToPemEncoding(&mut p).is_err() {
+            return false;
+        }
+        let leaf = webview2_com::take_pwstr(p);
+        let mut chain = Vec::new();
+        if let Ok(c) = cert.PemEncodedIssuerCertificateChain() {
+            let mut n = 0u32;
+            let _ = c.Count(&mut n);
+            for i in 0..n.min(8) {
+                let mut p = windows_core::PWSTR::null();
+                if c.GetValueAtIndex(i, &mut p).is_ok() {
+                    chain.push(webview2_com::take_pwstr(p));
+                }
+            }
+        }
+        crate::burp::issued_by(&ca, &leaf, &chain, host, rustls::pki_types::UnixTime::now())
+    }
+}
+
 /// Windows (WebView2): certificado digital y apps externas.
 /// - Modo Sombra: nunca se envía el certificado ni se abre ninguna app (dirían quién eres).
 /// - Modo normal: el motor te deja elegir el certificado (ventana de Windows); de las apps
@@ -1075,6 +1102,12 @@ fn windows_hooks(pw: tauri::webview::PlatformWebview, sh: Arc<Shared>, id: u32, 
                         if a.RequestUri(&mut p).is_ok() {
                             let uri = webview2_com::take_pwstr(p);
                             if let Some(h) = url::Url::parse(&uri).ok().and_then(|u| u.host_str().map(str::to_owned)) {
+                                // Modo pruebas (solo pestañas normales): el certificado que pone Burp
+                                // para poder leer la web se acepta, pero solo si lo firmó de verdad Burp.
+                                if !private && burp_cert(&sh2, &a, &h) {
+                                    let _ = a.SetAction(webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_ALWAYS_ALLOW);
+                                    return Ok(());
+                                }
                                 update_tab(&sh2, id, |t| t.cert_bad = h);
                             }
                         }

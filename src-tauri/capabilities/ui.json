@@ -26,6 +26,7 @@
     "allow-set-country",
     "allow-new-identity",
     "allow-set-blocking",
+    "allow-set-burp",
     "allow-add-bookmark",
     "allow-remove-bookmark",
     "allow-set-control",

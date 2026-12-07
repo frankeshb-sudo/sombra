@@ -249,7 +249,13 @@ function renderStatus() {
   if (an && !an.private) {
     sh.className = 'pill ' + (S.settings.blocking_enabled ? 'ok' : 'warn');
     $('shield-txt').textContent = t('modeNormal') + ' · ' + (S.settings.blocking_enabled ? t('shieldNormal') : t('blockingOff'));
+    // Modo pruebas: que no se olvide que el tráfico de esta pestaña pasa por Burp.
+    if (S.burp) {
+      sh.className = 'pill bad';
+      $('shield-txt').textContent = t('burpPill');
+    }
   }
+  renderBurp();
   let info = c.enabled ? t('aiOn', { p: c.port, f: c.token_file }) : t('aiOff');
   const recent = c.client && (Date.now() / 1000 - c.client.time) < 30;
   if (c.enabled && c.client) info += '\n' + t('aiNow', { n: c.client.name, a: c.client.action });
@@ -976,6 +982,41 @@ $('btn-clean').onclick = () => {
   };
   if (!opts.cache) return run();
   showAlert('approval', t('cleanCacheConfirm'), [[t('cleanNow'), '', run], [t('cancel'), 'no', null]]);
+};
+
+// Modo pruebas (Burp Suite). Escondido: aparece al pulsar 5 veces seguidas en la versión (lo
+// explica la Ayuda). Nunca se guarda: al cerrar Sombra se apaga y se vuelve a esconder.
+let burpShown = false, verClicks = 0, verTimer = null, burpBusy = false;
+function renderBurp() {
+  if (!S) return;
+  $('burp-card').classList.toggle('hidden', !(burpShown || S.burp));
+  if (burpBusy) return;
+  $('burp-on').checked = !!S.burp;
+  $('burp-addr').disabled = !!S.burp;
+  if (S.burp) $('burp-addr').value = S.burp.addr;
+  const m = $('burp-msg');
+  m.className = 'priv' + (S.burp ? ' low' : '');
+  m.textContent = S.burp ? t(S.burp.ca ? 'burpOnCa' : 'burpOnNoCa', { a: S.burp.addr }) : '';
+}
+$('app-ver').onclick = () => {
+  clearTimeout(verTimer);
+  verTimer = setTimeout(() => { verClicks = 0; }, 2000);
+  if (++verClicks >= 5) { verClicks = 0; burpShown = true; renderBurp(); $('burp-card').scrollIntoView({ block: 'center' }); }
+};
+$('burp-on').onchange = async (e) => {
+  burpBusy = true;
+  const on = e.target.checked;
+  try {
+    await invoke('set_burp', { addr: on ? $('burp-addr').value : null });
+  } catch (err) {
+    $('burp-on').checked = false;
+    $('burp-msg').className = 'priv low';
+    $('burp-msg').textContent = String(err);
+    burpBusy = false;
+    return;
+  }
+  burpBusy = false;
+  await refresh();
 };
 
 // Historial

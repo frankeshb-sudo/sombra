@@ -221,12 +221,27 @@ fn local_v4(v4: std::net::Ipv4Addr) -> bool {
 /// Modo normal: conexión directa. Los .onion solo existen dentro de Tor. Se comprueba también
 /// la dirección a la que apunta el nombre: una web no puede llegar a tu red local con un
 /// dominio que apunte a 192.168.x.x (salvo la dirección local que tú has abierto).
-async fn direct(mut s: TcpStream, sh: &Shared, host: &str, port: u16, local_ok: bool) -> anyhow::Result<()> {
+async fn direct(mut s: TcpStream, sh: &Arc<Shared>, host: &str, port: u16, local_ok: bool) -> anyhow::Result<()> {
     if host.ends_with(".onion") {
         reply(&mut s, REP_NOT_ALLOWED).await?;
         return Ok(());
     }
-    let mut out = match connect_direct_why(host, port, local_ok).await {
+    // Modo pruebas: lo de internet sale por Burp (lo local, como el router o AutoFirma, sigue
+    // directo). Si Burp no responde, no hay conexión: nunca se sale directo a escondidas.
+    let burp = if is_local(host) { None } else { sh.burp.lock().clone() };
+    let conn = match burp {
+        Some(b) => {
+            crate::burp::ensure_ca(sh);
+            // Antes, la misma comprobación que sin Burp: un dominio que apunta a tu red local no
+            // pasa (Burp lo resolvería por su cuenta y llegaría a ella).
+            match resolve_checked(host, port, local_ok).await {
+                Ok(_) => crate::burp::connect(b.addr, host, port).await.map_err(|_| "burp"),
+                Err(why) => Err(why),
+            }
+        }
+        None => connect_direct_why(host, port, local_ok).await,
+    };
+    let mut out = match conn {
         Ok(o) => o,
         Err(why) => {
             sh.note_net_fail(host, why);
@@ -251,6 +266,20 @@ pub async fn connect_direct(host: &str, port: u16, local_ok: bool) -> Option<Tcp
 /// "dns" (el nombre no existe), "securedns" (el DNS seguro no responde), "rebind" (el nombre
 /// apunta a tu red local) o "connect" (la web no contesta).
 pub async fn connect_direct_why(host: &str, port: u16, local_ok: bool) -> Result<TcpStream, &'static str> {
+    use std::time::Duration;
+    let mut addrs = resolve_checked(host, port, local_ok).await?;
+    addrs.sort_by_key(|a| a.is_ipv6());
+    for a in addrs.iter().take(4) {
+        if let Ok(Ok(st)) = tokio::time::timeout(Duration::from_secs(6), TcpStream::connect(a)).await {
+            return Ok(st);
+        }
+    }
+    Err("connect")
+}
+
+/// Direcciones de `host` (con el DNS seguro si está activo), quitando las de tu red local salvo
+/// `local_ok`. Si solo apunta a la red local: "rebind".
+async fn resolve_checked(host: &str, port: u16, local_ok: bool) -> Result<Vec<std::net::SocketAddr>, &'static str> {
     use std::net::SocketAddr;
     use std::time::Duration;
     let bare = host.trim_matches(|c| c == '[' || c == ']');
@@ -272,17 +301,11 @@ pub async fn connect_direct_why(host: &str, port: u16, local_ok: bool) -> Result
     if all.is_empty() {
         return Err("dns");
     }
-    let mut addrs: Vec<SocketAddr> = all.into_iter().filter(|a| local_ok || !is_local(&a.ip().to_string())).collect();
+    let addrs: Vec<SocketAddr> = all.into_iter().filter(|a| local_ok || !is_local(&a.ip().to_string())).collect();
     if addrs.is_empty() {
         return Err("rebind");
     }
-    addrs.sort_by_key(|a| a.is_ipv6());
-    for a in addrs.iter().take(4) {
-        if let Ok(Ok(st)) = tokio::time::timeout(Duration::from_secs(6), TcpStream::connect(a)).await {
-            return Ok(st);
-        }
-    }
-    Err("connect")
+    Ok(addrs)
 }
 
 #[cfg(test)]
