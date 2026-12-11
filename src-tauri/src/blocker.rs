@@ -162,8 +162,8 @@ mod tests {
     #[test]
     fn reglas_propias_cargadores_de_dominio_cambiante() {
         let b = Blocker::new();
-        let web = "https://wnv5.gnula.cc/ver-episodio/a-suitable-boy-1x1/";
-        // Los tres cargadores vistos en gnula.cc (y uno inventado con otro nombre: el dominio cambia).
+        let web = "https://www.webdevideo.example/ver/1/";
+        // Los tres cargadores vistos (y uno inventado con otro nombre: el dominio cambia).
         for u in [
             "https://pm.motaflavine.com/rDvWK2dPfRluF/78454",
             "https://qv.ithielalture.com/tsLRLlEr4Gml92/19633",
@@ -173,7 +173,7 @@ mod tests {
             assert_eq!(b.check_url(u, web, "script"), Some(BlockKind::Ad), "{u}");
         }
         // Lo normal no se toca: misma forma pero de la propia web, o rutas corrientes de otros sitios.
-        assert_eq!(b.check_url("https://wnv5.gnula.cc/rDvWK2dPfRluF/78454", web, "script"), None);
+        assert_eq!(b.check_url("https://pm.webdevideo.example/rDvWK2dPfRluF/78454", web, "script"), None);
         assert_eq!(b.check_url("https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.js", web, "script"), None);
         assert_eq!(b.check_url("https://www.youtube.com/watch/dQw4w9WgXcQ/12345", web, "script"), None);
         assert_eq!(b.check_url("https://zx.otronombreraro.cfd/Ab12Cd34Ef5/123456", web, "image"), None);
@@ -182,22 +182,22 @@ mod tests {
     }
 
     #[test]
-    fn reglas_propias_plan_b_de_voe() {
+    fn reglas_propias_plan_b_de_anuncios() {
         let b = Blocker::new();
-        let voe = "https://voe.sx/e/gojmll1ekfcj";
-        // El visto en VOE, todo lo que cuelga de su dominio, y otro inventado con la misma forma.
-        assert_eq!(b.check_url("https://adpfubcpihij.in/mcawi", voe, "script"), Some(BlockKind::Ad));
-        assert_eq!(b.check_url("https://adpfubcpihij.in/vt/lcev/tzuhhao?zi=531", voe, "script"), Some(BlockKind::Ad));
-        assert_eq!(b.check_url("https://www.adpfubcpihij.in/static/image/pn/5bd/da8/e0a/5bdda8e0a72aceef38f465e987a0c099bf0ee6dd.jpg", voe, "image"), Some(BlockKind::Ad));
-        assert_eq!(b.check_url("https://qwertzuiopas.online/kfjeu", voe, "script"), Some(BlockKind::Ad));
+        let web = "https://reproductor.example/e/abc123";
+        // El visto en el reproductor, todo lo que cuelga de su dominio, y otro inventado con la misma forma.
+        assert_eq!(b.check_url("https://adpfubcpihij.in/mcawi", web, "script"), Some(BlockKind::Ad));
+        assert_eq!(b.check_url("https://adpfubcpihij.in/vt/lcev/tzuhhao?zi=531", web, "script"), Some(BlockKind::Ad));
+        assert_eq!(b.check_url("https://www.adpfubcpihij.in/static/image/pn/5bd/da8/e0a/5bdda8e0a72aceef38f465e987a0c099bf0ee6dd.jpg", web, "image"), Some(BlockKind::Ad));
+        assert_eq!(b.check_url("https://qwertzuiopas.online/kfjeu", web, "script"), Some(BlockKind::Ad));
         // Lo normal no se toca: con subdominio, nombre corto, ruta con carpetas, extensión o consulta,
         // de la propia web, o que no es un script.
-        assert_eq!(b.check_url("https://unpkg.com/react", voe, "script"), None);
-        assert_eq!(b.check_url("https://cdn.cloudflare.com/jquery", voe, "script"), None);
-        assert_eq!(b.check_url("https://qwertzuiopas.online/kfjeu/app", voe, "script"), None);
-        assert_eq!(b.check_url("https://qwertzuiopas.online/kfjeu.js", voe, "script"), None);
-        assert_eq!(b.check_url("https://qwertzuiopas.online/kfjeu?v=1", voe, "script"), None);
+        assert_eq!(b.check_url("https://unpkg.com/react", web, "script"), None);
+        assert_eq!(b.check_url("https://cdn.cloudflare.com/jquery", web, "script"), None);
+        assert_eq!(b.check_url("https://qwertzuiopas.online/kfjeu/app", web, "script"), None);
+        assert_eq!(b.check_url("https://qwertzuiopas.online/kfjeu.js", web, "script"), None);
+        assert_eq!(b.check_url("https://qwertzuiopas.online/kfjeu?v=1", web, "script"), None);
         assert_eq!(b.check_url("https://qwertzuiopas.online/kfjeu", "https://qwertzuiopas.online/", "script"), None);
-        assert_eq!(b.check_url("https://qwertzuiopas.online/kfjeu", voe, "image"), None);
+        assert_eq!(b.check_url("https://qwertzuiopas.online/kfjeu", web, "image"), None);
     }
 }
