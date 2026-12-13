@@ -33,6 +33,7 @@ let lastLang = null;
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function hostOf(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } }
 function activeTab() { return S && S.tabs.find(x => x.id === S.active); }
+let popupNote = null; // el aviso de ventanas bloqueadas que está a la vista (ver popupBlocked)
 function engineName(url) { const e = ENGINES.find(x => x[1] === url || x[1].replace('%s', '') === url); return e ? e[0] : hostOf(url); }
 function countryName(code) {
   if (!code) return t('any');
@@ -220,6 +221,8 @@ function renderBookmarks() {
 }
 
 function renderStatus() {
+  const cur = activeTab();
+  if (popupNote && (!cur || cur.id !== popupNote.tab || hostOf(cur.url) !== popupNote.host)) clearPopupNote();
   const tor = S.tor;
   // Tor sin arrancar todavía (solo se pone en marcha al usar el modo Sombra): no es un fallo.
   const idle = tor.idle && !tor.ready;
@@ -1159,6 +1162,7 @@ listen('notice', (ev) => {
   const popupHost = p && p.code === 'popupBlocked' ? (() => { try { return new URL(p.url).hostname; } catch { return ''; } })() : '';
   const msg = typeof p === 'string' ? p : (p.code === 'popupBlocked' ? t('notice_popupBlocked', { h: popupHost }) : has('notice_' + p.code) ? t('notice_' + p.code) : p.message);
   // Certificado o AutoFirma en modo Sombra: se ofrece abrir la misma web en una pestaña normal.
+  if (p && p.code === 'popupBlocked' && /^https?:/.test(p.url || '')) return popupBlocked(p, msg, popupHost);
   // El mismo aviso ya a la vista: no se repite.
   if ([...$('alerts').querySelectorAll('.alert.notice .msg')].some(m => m.textContent === msg)) return;
   // Salir de Tor nunca es lo propuesto: «Aceptar» es el botón principal y se abre solo la
@@ -1166,12 +1170,25 @@ listen('notice', (ev) => {
   const btns = [[t('ok'), 'primary', null]];
   // Un .onion que una web normal quiso abrir: solo si tú lo pides, y en una pestaña Sombra.
   // Ventana bloqueada: «Abrir» la abre en una pestaña del mismo modo que la que la pidió.
-  if (p && p.code === 'popupBlocked' && /^https?:/.test(p.url || '')) btns.push([t('openPopup'), '', () => invoke('new_tab', { url: p.url, private: !!p.private })]);
-  else if (p && p.code === 'onionFromWeb' && /^https?:/.test(p.url || '')) btns.push([t('openSombra'), '', () => invoke('new_tab', { url: p.url, private: true })]);
+  if (p && p.code === 'onionFromWeb' && /^https?:/.test(p.url || '')) btns.push([t('openSombra'), '', () => invoke('new_tab', { url: p.url, private: true })]);
   else if (p && /^https?:/.test(p.url || '')) btns.push([t('openNormal'), '', () => invoke('new_tab', { url: p.url, private: false })]);
   showAlert('notice', msg, btns);
 });
 listen('ai-activity', () => refresh());
+// Ventanas bloqueadas: un solo aviso, que cuenta cuántas lleva y ofrece abrir la última. Se
+// quita solo al cambiar de pestaña o de web (ya no se refiere a lo que tienes delante).
+function clearPopupNote() { if (popupNote) { popupNote.el.remove(); popupNote = null; reportRect(); } }
+function popupBlocked(p, msg, host) {
+  const at = activeTab();
+  const open = () => invoke('new_tab', { url: popupNote ? popupNote.url : p.url, private: !!p.private });
+  if (popupNote && popupNote.el.isConnected) {
+    popupNote.n++; popupNote.url = p.url;
+    popupNote.el.querySelector('.msg').textContent = t('notice_popupBlockedN', { n: popupNote.n, h: host });
+    return;
+  }
+  const el = showAlert('notice', msg, [[t('ok'), 'primary', () => { popupNote = null; }], [t('openPopup'), '', () => { open(); popupNote = null; }]]);
+  popupNote = { el, n: 1, url: p.url, tab: at && at.id, host: at ? hostOf(at.url) : '' };
+}
 
 /* ---------- arranque ---------- */
 (async () => {

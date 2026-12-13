@@ -207,6 +207,7 @@ I18N.nl = {
   openNormal: "Openen in normaal tabblad",
   notice_onionFromWeb: "Een normale website probeerde zelf een .onion-adres te openen. Sombra opent het niet automatisch: die website zou je echte IP aan je Tor-bezoek kunnen koppelen. Wil je erheen, open het dan zelf.",
   notice_popupBlocked: "Sombra heeft een venster naar {h} geblokkeerd: websites openen dit met jouw klik, bijna altijd voor reclame. Wilde je het, open het dan.",
+  notice_popupBlockedN: "Sombra heeft {n} vensters op deze website geblokkeerd (de laatste van {h}): het is bijna altijd reclame. Wilde je de laatste, open hem dan.",
   openPopup: "Openen",
   openSombra: "Openen in Sombra-tabblad",
   fsNote: "{host} is nu volledig scherm · druk op Esc om te sluiten",

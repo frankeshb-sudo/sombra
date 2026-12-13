@@ -207,6 +207,7 @@ I18N.ja = {
   openNormal: "通常タブで開く",
   notice_onionFromWeb: "通常のサイトが .onion アドレスを勝手に開こうとしました。Sombra は自動では開きません。そのサイトがあなたの本当の IP と Tor での訪問を結び付けるおそれがあるためです。行きたい場合は自分で開いてください。",
   notice_popupBlocked: "Sombra は {h} へのウィンドウをブロックしました。サイトはクリックを利用してこうしたウィンドウを開きます（ほとんどが広告）。必要なら開いてください。",
+  notice_popupBlockedN: "Sombra はこのサイトで {n} 個のウィンドウをブロックしました（最後は {h}）。ほとんどの場合は広告です。最後のものが必要なら開いてください。",
   openPopup: "開く",
   openSombra: "Sombra タブで開く",
   fsNote: "{host} が全画面表示中 · Esc キーで終了",
