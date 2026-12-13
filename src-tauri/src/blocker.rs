@@ -51,19 +51,31 @@ fn engine_from(lists: &[&str]) -> Engine {
     Engine::new_with_filter_set(set)
 }
 
+/// Listas que van dentro de Sombra (las que se pueden actualizar, ver lists.rs).
+pub const BUNDLED: &[(&str, &str)] = &[
+    ("easylist.txt", include_str!("../filters/easylist.txt")),
+    ("easylistspanish.txt", include_str!("../filters/easylistspanish.txt")),
+    ("cookies.txt", include_str!("../filters/cookies.txt")),
+    ("easyprivacy.txt", include_str!("../filters/easyprivacy.txt")),
+];
+
 impl Blocker {
+    #[cfg(test)]
     pub fn new() -> Self {
-        let ads = engine_from(&[
-            include_str!("../filters/easylist.txt"),
-            include_str!("../filters/easylistspanish.txt"),
-            include_str!("../filters/cookies.txt"),
-            include_str!("../filters/sombra.txt"),
-        ]);
-        let privacy = engine_from(&[include_str!("../filters/easyprivacy.txt")]);
-        let popups = engine_from(&[
-            &popup_rules(include_str!("../filters/easylist.txt")),
-            &popup_rules(include_str!("../filters/easylistspanish.txt")),
-        ]);
+        Self::with_lists(None)
+    }
+
+    /// Con las listas actualizadas de `dir` si las hay (y valen); si no, las de dentro.
+    /// Las reglas propias de Sombra (sombra.txt) van siempre con el programa.
+    pub fn with_lists(dir: Option<&std::path::Path>) -> Self {
+        let l = |name: &str| {
+            let b = BUNDLED.iter().find(|(n, _)| *n == name).map(|(_, b)| *b).unwrap_or("");
+            crate::lists::load(dir, name, b)
+        };
+        let (easy, spanish) = (l("easylist.txt"), l("easylistspanish.txt"));
+        let ads = engine_from(&[easy.as_ref(), spanish.as_ref(), l("cookies.txt").as_ref(), include_str!("../filters/sombra.txt")]);
+        let privacy = engine_from(&[l("easyprivacy.txt").as_ref()]);
+        let popups = engine_from(&[popup_rules(&easy).as_str(), popup_rules(&spanish).as_str()]);
         Self { ads, privacy, popups }
     }
 

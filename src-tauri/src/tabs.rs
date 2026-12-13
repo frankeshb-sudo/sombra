@@ -23,6 +23,24 @@ pub struct Engine {
     pub fp_seed: [u32; 2],
 }
 
+/// Cambia con cada «Nueva identidad»: se mezcla con la semilla del modo Sombra para que la
+/// huella de las pestañas nuevas no se parezca a la de antes.
+static PRIVATE_EPOCH: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub fn rotate_private_seed() {
+    PRIVATE_EPOCH.store(rand::random(), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Semilla del ruido de huella para una pestaña de este modo.
+pub fn fp_seed(private: bool) -> u32 {
+    let base = ENGINE.get().map(|e| e.fp_seed[private as usize]).unwrap_or(0);
+    if private {
+        base ^ PRIVATE_EPOCH.load(std::sync::atomic::Ordering::Relaxed)
+    } else {
+        base
+    }
+}
+
 /// Linux con huella reforzada: las webs ven Safari en Mac. Es el mismo motor (WebKit), así que
 /// casi todo encaja, y Safari en Mac tiene muchísimos usuarios (WebKitGTK en Ubuntu, muy pocos).
 pub const SAFARI_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15";
@@ -245,6 +263,49 @@ pub fn fp_call(m: &str) -> String {
     )
 }
 
+/// Ruido de huella dentro de los Web Workers (el script de privacidad no llega a ellos). Sombra
+/// lo mete por el protocolo del motor antes de que arranque el Worker (ver worker_hooks). Mismo
+/// ruido que en la página: canvas fuera de pantalla y WebGL.
+const WORKER_FP_JS: &str = r#"(() => { try {
+  const NAT = new WeakMap(), FTS = Function.prototype.toString;
+  const mask = (fn, orig) => { try { NAT.set(fn, orig); } catch (e) {} return fn; };
+  try { const ts = { toString() { return FTS.call(NAT.get(this) || this); } }.toString; mask(ts, FTS);
+    Object.defineProperty(Function.prototype, 'toString', { value: ts, writable: true, configurable: true }); } catch (e) {}
+  const wrap = (o, k, impl) => { try { const orig = o[k]; if (typeof orig !== 'function') return; const f = impl(orig);
+    const fn = { m(...a) { return f.apply(this, a); } }.m;
+    Object.defineProperty(fn, 'name', { value: orig.name }); Object.defineProperty(fn, 'length', { value: orig.length });
+    const d = Object.getOwnPropertyDescriptor(o, k) || { writable: true, enumerable: false, configurable: true };
+    Object.defineProperty(o, k, { value: mask(fn, orig), writable: d.writable !== false, enumerable: !!d.enumerable, configurable: true }); } catch (e) {} };
+  const site = (self.location && self.location.hostname) || '';
+  const SEED = (() => { let h = 2166136261 ^ __SEED__; for (const ch of site) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; })();
+  const rng = (s) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const noise = (data) => { const r = rng(SEED ^ data.length); for (let i = Math.floor(r() * 40); i < data.length; i += 16 + Math.floor(r() * 48)) { if ((i & 3) !== 3) data[i] ^= 1; } };
+  const O2D = self.OffscreenCanvasRenderingContext2D && OffscreenCanvasRenderingContext2D.prototype;
+  const GID = O2D && O2D.getImageData;
+  if (O2D) wrap(O2D, 'getImageData', orig => function () { const r = orig.apply(this, arguments); try { noise(r.data); } catch (e) {} return r; });
+  const OC = self.OffscreenCanvas && OffscreenCanvas.prototype;
+  if (OC && GID) {
+    const GCX = OC.getContext;
+    wrap(OC, 'convertToBlob', orig => function () {
+      try { if (this.width && this.height && this.width * this.height <= 4000000) {
+        const c = new OffscreenCanvas(this.width, this.height), x = GCX.call(c, '2d');
+        x.drawImage(this, 0, 0); const d = GID.call(x, 0, 0, c.width, c.height); noise(d.data); x.putImageData(d, 0, 0);
+        return orig.apply(c, arguments); } } catch (e) {}
+      return orig.apply(this, arguments);
+    });
+  }
+  for (const G of [self.WebGLRenderingContext, self.WebGL2RenderingContext]) {
+    if (!G) continue;
+    wrap(G.prototype, 'getParameter', orig => function (p) {
+      if (p === 37445) return 'Google Inc.';
+      if (p === 37446) return 'ANGLE (Generic GPU)';
+      return orig.apply(this, arguments);
+    });
+    wrap(G.prototype, 'readPixels', orig => function () { const r = orig.apply(this, arguments);
+      try { const px = [...arguments].find(a => ArrayBuffer.isView(a)); if (px && px.length) noise(px); } catch (e) {} return r; });
+  }
+} catch (e) {} })()"#;
+
 fn privacy_script(seed: u32, strict: bool, yt: bool, private: bool) -> String {
     // Linux con huella reforzada: las webs ven Safari en Mac (ver SAFARI_UA).
     let platform = if cfg!(target_os = "linux") && strict { "MacIntel" } else { "" };
@@ -410,6 +471,23 @@ fn privacy_script(seed: u32, strict: bool, yt: bool, private: bool) -> String {
               const d = GID.call(x, 0, 0, c.width, c.height);
               noise(d.data);
               x.putImageData(d, 0, 0);
+              return orig.apply(c, arguments);
+            }
+            // Canvas muy grande: copiar todos sus píxeles costaría demasiada memoria; el ruido va
+            // en unos trozos de 256×256 (siempre los mismos para esta web y sesión). Antes salía limpio.
+            if (this.width && this.height) {
+              const c = document.createElement('canvas');
+              c.width = this.width; c.height = this.height;
+              const x = GCX.call(c, '2d');
+              x.drawImage(this, 0, 0);
+              const r = rng(SEED ^ this.width ^ (this.height << 16));
+              for (let k = 0; k < 8; k++) {
+                const w = Math.min(256, c.width), h = Math.min(256, c.height);
+                const px = Math.floor(r() * (c.width - w + 1)), py = Math.floor(r() * (c.height - h + 1));
+                const d = GID.call(x, px, py, w, h);
+                noise(d.data);
+                x.putImageData(d, px, py);
+              }
               return orig.apply(c, arguments);
             }
           } catch (e) {}
@@ -935,6 +1013,126 @@ fn burp_cert(sh: &Shared, a: &webview2_com::Microsoft::Web::WebView2::Win32::ICo
     }
 }
 
+/// Orden del protocolo del motor en una sesión hija (un Worker o un iframe de otra web).
+/// `then` se llama siempre al acabar, también si falla: un Worker parado no debe quedarse así.
+#[cfg(windows)]
+unsafe fn cdp_session(
+    c: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_11,
+    sid: &str,
+    method: &str,
+    params: &str,
+    then: Option<Box<dyn FnOnce()>>,
+) {
+    let w = |s: &str| -> Vec<u16> { s.encode_utf16().chain(Some(0)).collect() };
+    let (s, m, p) = (w(sid), w(method), w(params));
+    let then = std::rc::Rc::new(std::cell::RefCell::new(then));
+    let t2 = then.clone();
+    let h = webview2_com::CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |_, _| {
+        if let Some(f) = t2.borrow_mut().take() {
+            f();
+        }
+        Ok(())
+    }));
+    let r = c.CallDevToolsProtocolMethodForSession(
+        windows_core::PCWSTR(s.as_ptr()),
+        windows_core::PCWSTR(m.as_ptr()),
+        windows_core::PCWSTR(p.as_ptr()),
+        &h,
+    );
+    if r.is_err() {
+        if let Some(f) = then.borrow_mut().take() {
+            f();
+        }
+    }
+}
+
+/// Web Workers: el script de privacidad no les llega, así que una web podía sacar la huella real
+/// de canvas o WebGL desde un Worker. El motor para cada Worker nuevo; Sombra le pone una pausa
+/// justo antes de su primera línea, le mete el ruido (WORKER_FP_JS) y lo deja seguir. (Meterlo
+/// con el Worker aún parado no vale: todavía no existe donde ejecutarlo y se quedaba colgado.)
+/// Lo mismo dentro de los iframes de otras webs (van en otro proceso).
+#[cfg(windows)]
+unsafe fn worker_hooks(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2, private: bool) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2DevToolsProtocolEventReceivedEventArgs2, ICoreWebView2_11};
+    use windows_core::{Interface, PCWSTR, PWSTR};
+    const AUTO: &str = r#"{"autoAttach":true,"waitForDebuggerOnStart":true,"flatten":true}"#;
+    let Ok(c11) = core.cast::<ICoreWebView2_11>() else { return };
+    let receiver = |name: &str| {
+        let ev: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+        core.GetDevToolsProtocolEventReceiver(PCWSTR(ev.as_ptr())).ok()
+    };
+    let (Some(attached), Some(paused)) = (receiver("Target.attachedToTarget"), receiver("Debugger.paused")) else { return };
+    // Workers en pausa esperando el ruido (solo esos: cualquier otra pausa no es de Sombra).
+    let waiting: std::rc::Rc<std::cell::RefCell<std::collections::HashSet<String>>> = Default::default();
+    let mut token = 0i64;
+    let expr = serde_json::json!({ "expression": WORKER_FP_JS.replace("__SEED__", &fp_seed(private).to_string()), "silent": true }).to_string();
+    let (c, w) = (c11.clone(), waiting.clone());
+    let ok_paused = paused.add_DevToolsProtocolEventReceived(
+        &webview2_com::DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
+            let Some(a) = args else { return Ok(()) };
+            let Ok(a2) = a.cast::<ICoreWebView2DevToolsProtocolEventReceivedEventArgs2>() else { return Ok(()) };
+            let mut p = PWSTR::null();
+            if a2.SessionId(&mut p).is_err() {
+                return Ok(());
+            }
+            let sid = webview2_com::take_pwstr(p);
+            if !w.borrow_mut().remove(&sid) {
+                return Ok(());
+            }
+            // Pase lo que pase con el ruido, el Worker sigue (sin depurador, para que no se pare más).
+            let (c2, s2) = (c.clone(), sid.clone());
+            let go: Box<dyn FnOnce()> = Box::new(move || {
+                cdp_session(&c2, &s2, "Debugger.disable", "{}", None);
+                cdp_session(&c2, &s2, "Debugger.resume", "{}", None);
+            });
+            cdp_session(&c, &sid, "Runtime.evaluate", &expr, Some(go));
+            Ok(())
+        })),
+        &mut token,
+    );
+    if ok_paused.is_err() {
+        return; // sin quien los deje seguir, no se piden Workers parados
+    }
+    let (c, w) = (c11.clone(), waiting.clone());
+    let ok_attached = attached.add_DevToolsProtocolEventReceived(
+        &webview2_com::DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
+            let Some(a) = args else { return Ok(()) };
+            let mut p = PWSTR::null();
+            if a.ParameterObjectAsJson(&mut p).is_err() {
+                return Ok(());
+            }
+            let v: serde_json::Value = serde_json::from_str(&webview2_com::take_pwstr(p)).unwrap_or_default();
+            let Some(sid) = v["sessionId"].as_str().map(str::to_owned) else { return Ok(()) };
+            if matches!(v["targetInfo"]["type"].as_str(), Some("worker" | "shared_worker" | "service_worker")) {
+                w.borrow_mut().insert(sid.clone());
+                cdp_session(&c, &sid, "Debugger.enable", "{}", None);
+                cdp_session(&c, &sid, "Debugger.setInstrumentationBreakpoint", r#"{"instrumentation":"beforeScriptExecution"}"#, None);
+            } else {
+                // Un iframe de otra web (proceso aparte): sus Workers también se paran y se tratan.
+                cdp_session(&c, &sid, "Target.setAutoAttach", AUTO, None);
+            }
+            cdp_session(&c, &sid, "Runtime.runIfWaitingForDebugger", "{}", None);
+            Ok(())
+        })),
+        &mut token,
+    );
+    if ok_attached.is_err() {
+        return;
+    }
+    let m: Vec<u16> = "Target.setAutoAttach".encode_utf16().chain(Some(0)).collect();
+    let p: Vec<u16> = AUTO.encode_utf16().chain(Some(0)).collect();
+    let _ = core.CallDevToolsProtocolMethod(
+        PCWSTR(m.as_ptr()),
+        PCWSTR(p.as_ptr()),
+        &webview2_com::CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|hr, _| {
+            if hr.is_err() {
+                log::warn!("Target.setAutoAttach: {hr:?}");
+            }
+            Ok(())
+        })),
+    );
+}
+
 /// Windows (WebView2): certificado digital y apps externas.
 /// - Modo Sombra: nunca se envía el certificado ni se abre ninguna app (dirían quién eres).
 /// - Modo normal: el motor te deja elegir el certificado (ventana de Windows); de las apps
@@ -986,6 +1184,7 @@ fn windows_hooks(pw: tauri::webview::PlatformWebview, sh: Arc<Shared>, id: u32, 
                 }
             }
         }
+        worker_hooks(&core, private);
         // Cookies de terceros: WebView2 no tiene un ajuste para bloquearlas todas; se usa su
         // prevención de seguimiento estricta (cookies y almacenamiento de los rastreadores
         // conocidos bloqueados en todas las webs). Vale para todo el perfil del modo.
@@ -1399,6 +1598,28 @@ fn windows_hooks(pw: tauri::webview::PlatformWebview, sh: Arc<Shared>, id: u32, 
                     let _ = core.add_WebResourceRequested(
                         &webview2_com::WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
                             let Some(a) = args else { return Ok(()) };
+                            // Solo HTTPS, en cualquier puerto: el proxy solo puede frenar el 80 (no
+                            // sabe si lo demás va cifrado), y una web podía pedir http://…:8080 sin
+                            // cifrar. Aquí se ve la dirección completa. Mismas excepciones que el proxy.
+                            if sh2.settings.lock().https_only {
+                                let mut p = PWSTR::null();
+                                a.Request()?.Uri(&mut p)?;
+                                if let Ok(u) = url::Url::parse(&webview2_com::take_pwstr(p)) {
+                                    let h = u.host_str().unwrap_or("").trim_end_matches('.').to_ascii_lowercase();
+                                    if matches!(u.scheme(), "http" | "ws")
+                                        && !h.is_empty()
+                                        && !h.ends_with(".onion")
+                                        && !crate::proxy::is_local(&h)
+                                        && !crate::proxy::cert_download(&h)
+                                        && !sh2.http_allowed(&h, private)
+                                    {
+                                        sh2.stats.page_blocked.fetch_add(1, Ordering::Relaxed);
+                                        let resp = env.CreateWebResourceResponse(None, 403, windows_core::w!("Blocked"), windows_core::w!(""))?;
+                                        a.SetResponse(&resp)?;
+                                        return Ok(());
+                                    }
+                                }
+                            }
                             if !sh2.blocking_enabled.load(Ordering::Relaxed) {
                                 return Ok(());
                             }
@@ -1918,7 +2139,7 @@ pub async fn navigate(app: &AppHandle, sh: &Arc<Shared>, id: u32, raw: &str) -> 
 }
 
 fn create_view(app: &AppHandle, sh: &Arc<Shared>, id: u32, url: url::Url) -> anyhow::Result<()> {
-    let eng = ENGINE.get().ok_or_else(|| anyhow::anyhow!("motor no iniciado"))?;
+    ENGINE.get().ok_or_else(|| anyhow::anyhow!("motor no iniciado"))?;
     let window = app.get_window("main").ok_or_else(|| anyhow::anyhow!("sin ventana"))?;
 
     let sh_nav = sh.clone();
@@ -1947,7 +2168,7 @@ fn create_view(app: &AppHandle, sh: &Arc<Shared>, id: u32, url: url::Url) -> any
         builder = builder.user_agent(SAFARI_UA);
     }
     let builder = builder
-        .initialization_script_for_all_frames(privacy_script(eng.fp_seed[private as usize], strict, yt, private))
+        .initialization_script_for_all_frames(privacy_script(fp_seed(private), strict, yt, private))
         .on_navigation(move |u| {
             if u.scheme() == "afirma" {
                 open_afirma(&sh_nav, id, private, u.as_str());

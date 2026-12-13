@@ -329,28 +329,45 @@ impl Vault {
         self.load(&mut g, key)
     }
 
-    /// Recupera con la frase de 12 palabras y pone una contraseña maestra nueva.
-    pub fn recover(&self, phrase: &str, new_password: &str, hint: &str) -> Result<(), String> {
+    /// Recupera con la frase de 12 palabras y pone una contraseña maestra nueva. Todo se cifra
+    /// con una clave nueva y se da una frase nueva (se devuelve para enseñarla): si alguien tenía
+    /// la frase vieja, o una copia del archivo de antes, ya no le sirve para lo que guardes después.
+    pub fn recover(&self, phrase: &str, new_password: &str, hint: &str, lang: &str) -> Result<String, String> {
         if new_password.chars().count() < MIN_MASTER {
             return Err("vaultShort".into());
         }
         let entropy = parse_phrase(phrase).ok_or("vaultPhrase")?;
         let w = self.inner.lock().file.as_ref().map(|f| f.rc.clone()).ok_or("vaultNone")?;
         let key = unwrap(&entropy, &w).ok_or("vaultPhrase")?;
-        let pw = wrap(new_password.as_bytes(), &key).map_err(|e| e.to_string())?;
+        let dek = Zeroizing::new(rand_bytes::<32>());
+        let new_entropy = Zeroizing::new(rand_bytes::<16>());
+        let language = if matches!(lang, "es" | "ca") { Language::Spanish } else { Language::English };
+        let new_phrase = Mnemonic::from_entropy_in(language, &new_entropy[..]).map_err(|e| e.to_string())?.to_string();
+        let pw = wrap(new_password.as_bytes(), &dek).map_err(|e| e.to_string())?;
+        let rc = wrap(&new_entropy[..], &dek).map_err(|e| e.to_string())?;
         let mut g = self.inner.lock();
         self.load(&mut g, key)?;
+        let (old_file, old_key) = (g.file.clone(), g.key.take());
         if let Some(f) = g.file.as_mut() {
             f.pw = pw;
+            f.rc = rc;
             f.hint = hint.chars().take(100).collect();
         }
-        self.save(&mut g)
+        g.key = Some(dek);
+        // Si no se puede guardar, todo queda como estaba (la frase vieja sigue valiendo).
+        if let Err(e) = self.save(&mut g) {
+            g.file = old_file;
+            g.key = old_key;
+            return Err(e);
+        }
+        Ok(new_phrase)
     }
 
     pub fn lock(&self) {
         let mut g = self.inner.lock();
         g.key = None; // Zeroizing borra la clave de la memoria
         g.data = None; // Entry::drop borra cada contraseña
+        g.pending.clear(); // ni contraseñas a medio guardar en la memoria
     }
 
     /// Bloqueo automático tras `mins` minutos sin usar. Devuelve true si se ha bloqueado.
@@ -362,6 +379,7 @@ impl Vault {
         if expired {
             g.key = None;
             g.data = None;
+            g.pending.clear();
         }
         expired
     }
@@ -506,6 +524,9 @@ impl Vault {
             return Err("vaultLocked".into());
         }
         let c = g.pending.remove(&id).ok_or("vaultNoMatch")?;
+        if now().saturating_sub(c.time) >= PENDING_TTL {
+            return Err("vaultNoMatch".into());
+        }
         g.last_use = now();
         let d = g.data.as_mut().ok_or("vaultLocked")?;
         match action {
@@ -597,12 +618,25 @@ mod tests {
         // Recuperación sin tildes ni mayúsculas.
         let typed = strip_accents(&phrase.to_uppercase().to_lowercase());
         let v3 = Vault::new(&dir);
-        assert_eq!(v3.recover("uno dos tres", "nueva-maestra", ""), Err("vaultPhrase".into()));
-        v3.recover(&typed, "nueva-maestra", "otra").unwrap();
+        assert_eq!(v3.recover("uno dos tres", "nueva-maestra", "", "es"), Err("vaultPhrase".into()));
+        let phrase2 = v3.recover(&typed, "nueva-maestra", "otra", "es").unwrap();
+        assert_eq!(phrase2.split_whitespace().count(), 12);
+        assert_ne!(phrase2, phrase);
         v3.lock();
         let v4 = Vault::new(&dir);
         v4.unlock("nueva-maestra").unwrap();
         assert_eq!(v4.list("").unwrap()["items"].as_array().unwrap().len(), 1);
+        v4.lock();
+        // La frase vieja ya no sirve; la nueva sí.
+        let v5 = Vault::new(&dir);
+        assert_eq!(v5.recover(&typed, "otra-maestra", "", "es"), Err("vaultPhrase".into()));
+        v5.recover(&phrase2, "otra-maestra", "", "es").unwrap();
+        assert_eq!(v5.list("").unwrap()["items"].as_array().unwrap().len(), 1);
+        // Bloquear vacía las contraseñas a medio guardar.
+        let cap = v5.capture("otra.com", "luis", Zeroizing::new("secreta2".into())).unwrap();
+        v5.lock();
+        v5.unlock("otra-maestra").unwrap();
+        assert_eq!(v5.answer(cap["id"].as_u64().unwrap(), "save"), Err("vaultNoMatch".into()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

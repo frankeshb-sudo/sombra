@@ -24,7 +24,7 @@ Navegador **ligero y privado**: sin publicidad, con **Tor integrado**, elección
 | Favoritos | Barra de favoritos y accesos rápidos en la pestaña nueva (clic derecho para quitar). |
 | 13 idiomas | Español, English, Français, Deutsch, Italiano, Português, Català, Nederlands, Polski, Русский, 中文, 日本語, العربية (de derecha a izquierda). Automático según el sistema. |
 | Buscador privado | Por defecto **DuckDuckGo .onion**: la búsqueda no sale de la red Tor, así que ni el buscador ni ningún nodo sabe quién busca. Cada búsqueda va por un circuito nuevo y no se guarda en el historial. Se puede cambiar por DuckDuckGo, Startpage, Brave, Mojeek, Qwant, Ecosia, Google, Bing o uno propio; Sombra avisa del nivel de privacidad de cada uno. |
-| Aislamiento por web | Cada dominio usa sus propios circuitos de Tor: dos webs no pueden relacionarte por compartir circuito. |
+| Aislamiento por web | Cada servidor usa sus propios circuitos de Tor: dos webs no pueden relacionarte por compartir circuito. Ojo: si dos webs cargan algo del mismo servidor de otra empresa, ese servidor te ve con la misma salida de Tor en las dos (los rastreadores conocidos se bloquean). |
 | Ajustes | Idioma, tema (oscuro/claro/sistema), color, tamaño de letra, modo compacto, barra de favoritos y buscador. |
 | Historial | Tú eliges: no guardar nada, solo mientras Sombra está abierto (por defecto) o guardar en el equipo. Con buscador y borrado al cerrar. `Ctrl+H`. |
 | Contraseñas | Bóveda cifrada en tu equipo (XChaCha20-Poly1305 + Argon2id), nunca en la nube. Al entrar o registrarte en una web pregunta *Guardar / Ahora no / Nunca en esta web*; la llave de la barra la rellena solo cuando tú pulsas. Generador, bloqueo automático y recuperación con frase de 12 palabras. Las IAs nunca ven las contraseñas. |
@@ -53,7 +53,7 @@ Navegador **ligero y privado**: sin publicidad, con **Tor integrado**, elección
 
 **Otras IAs o programas propios:** API HTTP en `http://127.0.0.1:<puerto>/v1/<acción>` (POST JSON) con la cabecera `Authorization: Bearer <token>`. Puerto y token están en `%LOCALAPPDATA%\Sombra\control.json` (versión de la Microsoft Store en un equipo donde nunca se instaló la versión de GitHub: `%LOCALAPPDATA%\Packages\<paquete de Sombra>\LocalCache\Local\Sombra\control.json`; Linux: `~/.local/share/Sombra/control.json`). Acciones: `status, open, read, click, type, select, scroll, back, forward, reload, tabs, switch_tab, close_tab, country, new_identity`.
 
-Reglas de seguridad (para todas las IAs): las **contraseñas** y los **CAPTCHA** los pone el usuario; **enviar formularios** necesita su permiso.
+Reglas de seguridad (para todas las IAs): las pestañas que abre una IA van siempre en **modo Sombra** (sin tus sesiones abiertas); las **contraseñas** las escribes tú en una ventana de Sombra, que las pone en la web sin que la IA las vea; los **CAPTCHA** los pone el usuario; **enviar formularios** necesita su permiso.
 
 ## Compilar
 

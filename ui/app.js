@@ -740,6 +740,7 @@ $('vc-go').onclick = async () => {
     $('vc-pass').value = $('vc-pass2').value = '';
     const ol = $('vp-words'); ol.textContent = '';
     for (const w of phrase.split(' ')) ol.append(el('li', null, w));
+    $('vp-new').classList.add('hidden');
     $('vp-ok').checked = false; $('vp-go').disabled = true;
     vaultPhraseShown = true; vShow('v-phrase');
   } catch (e) { vErr('vc-err', e); }
@@ -764,9 +765,14 @@ $('vr-go').onclick = async () => {
   if (p !== $('vr-pass2').value) return vErr('vr-err', 'vMismatch');
   $('vr-go').disabled = true;
   try {
-    await invoke('vault_recover', { phrase: $('vr-phrase').value, password: p, hint: $('vr-hint').value.trim() });
+    // Al recuperar, la bóveda cambia de clave y da una frase NUEVA (la vieja deja de servir).
+    const phrase = await invoke('vault_recover', { phrase: $('vr-phrase').value, password: p, hint: $('vr-hint').value.trim(), lang: LANG });
     $('vr-phrase').value = $('vr-pass').value = $('vr-pass2').value = ''; vErr('vr-err');
-    vShow('v-main'); showVault(); retryCred();
+    const ol = $('vp-words'); ol.textContent = '';
+    for (const w of phrase.split(' ')) ol.append(el('li', null, w));
+    $('vp-new').classList.remove('hidden');
+    $('vp-ok').checked = false; $('vp-go').disabled = true;
+    vaultPhraseShown = true; vShow('v-phrase');
   } catch (e) { vErr('vr-err', e); }
   $('vr-go').disabled = false;
 };
@@ -1151,6 +1157,23 @@ listen('approval', (ev) => {
     [t('allow'), '', () => invoke('resolve_approval', { id, allow: true })],
     [t('deny'), 'no', () => invoke('resolve_approval', { id, allow: false })],
   ]);
+  approvalEls.set(id, a);
+});
+// Una IA ha llegado a un campo de contraseña: la escribes tú aquí y Sombra la pone en la web
+// (la IA no la ve). El nombre de la web lo pone Sombra, no la IA.
+listen('pw-ask', (ev) => {
+  const { id, client, host } = ev.payload;
+  const inp = el('input', 'pw-ask');
+  inp.type = 'password'; inp.autocomplete = 'off'; inp.spellcheck = false;
+  inp.setAttribute('aria-label', host);
+  const go = () => { const p = inp.value; inp.value = ''; invoke('resolve_password', { id, pass: p || null }); };
+  const a = showAlert('approval', t('ap_pwAsk', { client, host }), [
+    [t('pwAskGo'), '', go],
+    [t('cancel'), 'no', () => { inp.value = ''; invoke('resolve_password', { id, pass: null }); }],
+  ]);
+  a.insertBefore(inp, a.querySelector('button'));
+  inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); a.querySelector('button').click(); } };
+  inp.focus();
   approvalEls.set(id, a);
 });
 listen('approval-closed', (ev) => { const a = approvalEls.get(ev.payload); if (a) { a.remove(); approvalEls.delete(ev.payload); reportRect(); } });
