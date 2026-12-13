@@ -194,6 +194,7 @@ I18N.it = {
   defPrivate: "Apri Sombra in modalità Sombra",
   defPrivateNote: "la prima scheda (e quelle aperte dalle IA) usano Tor. Nuove schede: + (normale) o la maschera (Sombra).",
   searchPhNormal: "Cerca con {e}",
+  searchGo: "Cerca",
   engNormal: "Modalità normale: il motore di ricerca vede il tuo IP reale. Per cercare senza che nessuno sappia chi sei, apri una scheda Sombra.",
   certTitle: "Certificato digitale e AutoFirma",
   certNote: "Per tasse, previdenza sociale e altri siti della pubblica amministrazione, usa una scheda normale (pulsante +): Sombra ti fa scegliere il certificato e apre AutoFirma quando il sito lo chiede. In modalità Sombra sono bloccati, perché rivelerebbero chi sei.",

@@ -194,6 +194,7 @@ I18N.ja = {
   defPrivate: "Sombra を Sombra モードで開く",
   defPrivateNote: "最初のタブ（と AI が開くタブ）は Tor を使います。新しいタブ：+（通常）またはマスク（Sombra）。",
   searchPhNormal: "{e} で検索",
+  searchGo: "検索",
   engNormal: "通常モード：検索エンジンには本当の IP が見えます。匿名で検索するには Sombra タブを開いてください。",
   certTitle: "電子証明書と AutoFirma",
   certNote: "税務・社会保障などの行政サイトでは通常タブ（+ ボタン）を使ってください。Sombra で証明書を選べ、サイトが求めると AutoFirma を開きます。Sombra モードでは身元がわかってしまうためブロックされます。",

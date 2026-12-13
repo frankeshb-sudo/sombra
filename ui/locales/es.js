@@ -192,6 +192,7 @@ I18N.es = {
   defPrivate: "Abrir Sombra en modo Sombra",
   defPrivateNote: "la primera pestaña (y las que abran las IAs) usan Tor. Las pestañas nuevas eligen con + (normal) o la máscara (Sombra).",
   searchPhNormal: "Buscar con {e}",
+  searchGo: "Buscar",
   engNormal: "Modo normal: el buscador ve tu IP real. Para buscar sin que nadie sepa quién eres, abre una pestaña Sombra.",
   certTitle: "Certificado digital y AutoFirma",
   certNote: "Para Hacienda, la Seguridad Social, la DGT y otras webs de la administración, usa una pestaña normal (botón +): Sombra te deja elegir tu certificado y abre AutoFirma cuando la web lo pide. En modo Sombra están bloqueados, porque dirían quién eres.",

@@ -194,6 +194,7 @@ I18N.pl = {
   defPrivate: "Otwieraj Sombrę w trybie Sombra",
   defPrivateNote: "pierwsza karta (i karty otwierane przez AI) używają Tora. Nowe karty: + (normalna) lub maska (Sombra).",
   searchPhNormal: "Szukaj w {e}",
+  searchGo: "Szukaj",
   engNormal: "Tryb normalny: wyszukiwarka widzi Twoje prawdziwe IP. Aby szukać anonimowo, otwórz kartę Sombra.",
   certTitle: "Certyfikat cyfrowy i AutoFirma",
   certNote: "Do urzędów skarbowych, ZUS-u i innych stron administracji używaj zwykłej karty (przycisk +): Sombra pozwoli wybrać certyfikat i otworzy AutoFirma, gdy strona o to poprosi. W trybie Sombra są zablokowane, bo zdradziłyby, kim jesteś.",

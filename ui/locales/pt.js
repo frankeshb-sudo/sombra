@@ -194,6 +194,7 @@ I18N.pt = {
   defPrivate: "Abrir o Sombra em modo Sombra",
   defPrivateNote: "o primeiro separador (e os abertos pelas IA) usam Tor. Novos separadores: + (normal) ou a máscara (Sombra).",
   searchPhNormal: "Pesquisar com {e}",
+  searchGo: "Pesquisar",
   engNormal: "Modo normal: o motor de pesquisa vê o teu IP real. Para pesquisar sem que ninguém saiba quem és, abre um separador Sombra.",
   certTitle: "Certificado digital e AutoFirma",
   certNote: "Para as finanças, a segurança social e outros sites da administração, usa um separador normal (botão +): o Sombra deixa-te escolher o certificado e abre o AutoFirma quando o site pede. No modo Sombra estão bloqueados, porque revelariam quem és.",

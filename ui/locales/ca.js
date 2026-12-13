@@ -194,6 +194,7 @@ I18N.ca = {
   defPrivate: "Obrir Sombra en mode Sombra",
   defPrivateNote: "la primera pestanya (i les que obren les IA) fan servir Tor. Pestanyes noves: + (normal) o la màscara (Sombra).",
   searchPhNormal: "Cerca amb {e}",
+  searchGo: "Cerca",
   engNormal: "Mode normal: el cercador veu la teva IP real. Per cercar sense que ningú sàpiga qui ets, obre una pestanya Sombra.",
   certTitle: "Certificat digital i AutoFirma",
   certNote: "Per a Hisenda, la Seguretat Social, la DGT i altres webs de l'administració, fes servir una pestanya normal (botó +): Sombra et deixa triar el certificat i obre AutoFirma quan la web ho demana. En mode Sombra estan bloquejats, perquè dirien qui ets.",

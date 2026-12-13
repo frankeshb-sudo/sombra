@@ -194,6 +194,7 @@ I18N.nl = {
   defPrivate: "Sombra openen in Sombra-modus",
   defPrivateNote: "het eerste tabblad (en tabbladen van AI's) gebruiken Tor. Nieuwe tabbladen: + (normaal) of het masker (Sombra).",
   searchPhNormal: "Zoeken met {e}",
+  searchGo: "Zoeken",
   engNormal: "Normale modus: de zoekmachine ziet je echte IP. Om te zoeken zonder dat iemand weet wie je bent, open je een Sombra-tabblad.",
   certTitle: "Digitaal certificaat en AutoFirma",
   certNote: "Gebruik voor belastingen, sociale zekerheid en andere overheidswebsites een normaal tabblad (+-knop): Sombra laat je je certificaat kiezen en opent AutoFirma als de website erom vraagt. In de Sombra-modus zijn ze geblokkeerd, omdat ze zouden verraden wie je bent.",

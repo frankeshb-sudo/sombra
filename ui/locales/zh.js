@@ -194,6 +194,7 @@ I18N.zh = {
   defPrivate: "以 Sombra 模式打开 Sombra",
   defPrivateNote: "第一个标签页（以及 AI 打开的标签页）使用 Tor。新标签页：+（普通）或面具（Sombra）。",
   searchPhNormal: "使用 {e} 搜索",
+  searchGo: "搜索",
   engNormal: "普通模式：搜索引擎能看到你的真实 IP。想匿名搜索，请打开 Sombra 标签页。",
   certTitle: "数字证书和 AutoFirma",
   certNote: "办理税务、社保等政府网站业务时，请使用普通标签页（+ 按钮）：Sombra 会让你选择证书，并在网站需要时打开 AutoFirma。在 Sombra 模式下它们被阻止，因为会暴露你的身份。",

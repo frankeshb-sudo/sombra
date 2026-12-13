@@ -194,6 +194,7 @@ I18N.de = {
   defPrivate: "Sombra im Sombra-Modus öffnen",
   defPrivateNote: "der erste Tab (und von KIs geöffnete Tabs) nutzen Tor. Neue Tabs: + (normal) oder die Maske (Sombra).",
   searchPhNormal: "Mit {e} suchen",
+  searchGo: "Suchen",
   engNormal: "Normaler Modus: Die Suchmaschine sieht deine echte IP. Um zu suchen, ohne dass jemand weiß, wer du bist, öffne einen Sombra-Tab.",
   certTitle: "Digitales Zertifikat und AutoFirma",
   certNote: "Für Steuern, Sozialversicherung und andere Behörden-Websites nutze einen normalen Tab (+-Taste): Sombra lässt dich dein Zertifikat wählen und öffnet AutoFirma, wenn die Website es verlangt. Im Sombra-Modus sind sie gesperrt, weil sie verraten würden, wer du bist.",

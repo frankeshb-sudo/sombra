@@ -194,6 +194,7 @@ I18N.fr = {
   defPrivate: "Ouvrir Sombra en mode Sombra",
   defPrivateNote: "le premier onglet (et ceux ouverts par les IA) utilisent Tor. Nouveaux onglets : + (normal) ou le masque (Sombra).",
   searchPhNormal: "Rechercher avec {e}",
+  searchGo: "Rechercher",
   engNormal: "Mode normal : le moteur de recherche voit votre vraie IP. Pour chercher sans que personne ne sache qui vous êtes, ouvrez un onglet Sombra.",
   certTitle: "Certificat numérique et AutoFirma",
   certNote: "Pour les impôts, la sécurité sociale et les autres sites de l'administration, utilisez un onglet normal (bouton +) : Sombra vous laisse choisir votre certificat et ouvre AutoFirma quand le site le demande. En mode Sombra, ils sont bloqués, car ils révéleraient qui vous êtes.",

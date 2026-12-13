@@ -192,6 +192,7 @@ I18N.en = {
   defPrivate: "Open Sombra in Sombra mode",
   defPrivateNote: "the first tab (and tabs opened by AIs) use Tor. New tabs: + (normal) or the mask (Sombra).",
   searchPhNormal: "Search with {e}",
+  searchGo: "Search",
   engNormal: "Normal mode: the search engine sees your real IP. To search without anyone knowing who you are, open a Sombra tab.",
   certTitle: "Digital certificate and AutoFirma",
   certNote: "For tax, social security and other government websites, use a normal tab (+ button): Sombra lets you choose your certificate and opens AutoFirma when the site asks. In Sombra mode they are blocked, because they would reveal who you are.",
