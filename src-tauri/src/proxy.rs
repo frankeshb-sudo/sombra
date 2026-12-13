@@ -170,7 +170,7 @@ async fn handle(mut s: TcpStream, sh: Arc<Shared>, private: bool) -> anyhow::Res
 /// de enviar, o comprueba si uno está revocado. Sin esto, webs mal configuradas dan "Su conexión
 /// no es privada" en Sombra y no en Chrome. Es seguro: lo descargado va firmado por la autoridad
 /// y el navegador lo comprueba; nada de la web ni del usuario viaja en esas peticiones.
-fn cert_download(host: &str) -> bool {
+pub fn cert_download(host: &str) -> bool {
     const CA: &[&str] = &[
         "sectigo.com", "usertrust.com", "comodoca.com", "digicert.com", "globalsign.com", "pki.goog",
         "lencr.org", "entrust.net", "amazontrust.com", "identrust.com", "certum.pl", "ssl.com",

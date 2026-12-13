@@ -311,7 +311,9 @@ async fn run(ctx: &Ctx, client: &str, action: &str, a: &Value) -> anyhow::Result
                 anyhow::bail!("Demasiadas pestañas abiertas ({MAX_AI_TABS}). Cierra alguna con close_tab.");
             }
             let id = if a.get("new_tab").and_then(|v| v.as_bool()).unwrap_or(false) || tabs::active_id(sh).is_none() {
-                let id = tabs::new_tab(app, sh, None).await?;
+                // Siempre en modo Sombra: sin tus sesiones abiertas (correo, banco…). Si la IA
+                // necesita entrar en una cuenta, la contraseña la pones tú (ver "type").
+                let id = tabs::new_tab_mode(app, sh, None, true).await?;
                 AI_TABS.lock().push(id);
                 id
             } else {
@@ -350,16 +352,36 @@ async fn run(ctx: &Ctx, client: &str, action: &str, a: &Value) -> anyhow::Result
         "type" => {
             let id = tab_arg(ctx, client, a).await?;
             let el = id_arg(a)?;
-            let text = a.get("text").and_then(|v| v.as_str()).unwrap_or("");
             let info = tabs::eval_tab(app, id, probe_js(el)).await?;
             if info.get("exists").and_then(|v| v.as_bool()) != Some(true) {
                 anyhow::bail!("No existe el elemento {el}. Vuelve a llamar a 'read'.");
             }
-            if info.get("password").and_then(|v| v.as_bool()) == Some(true) {
-                sh.emit("notice", json!({ "code": "password", "message": "Una IA ha llegado a un campo de contraseña: escríbela tú en la página." }));
-                anyhow::bail!("Por seguridad, las contraseñas las escribe el usuario. Pídele que la escriba en Sombra.");
-            }
-            let r = tabs::eval_tab(app, id, type_js(el, text)).await?;
+            let r = if info.get("password").and_then(|v| v.as_bool()) == Some(true) {
+                // La contraseña nunca la pone la IA (lo que mande en "text" se ignora): Sombra se
+                // la pide al usuario en su propia ventana, con el nombre real de la web, y la
+                // escribe ella. Solo en webs cifradas, y si la página no ha cambiado mientras.
+                let url = url::Url::parse(&current_url(sh, id)).ok();
+                let host = url.as_ref().and_then(|u| u.host_str()).unwrap_or("").to_ascii_lowercase();
+                let safe = url.as_ref().is_some_and(|u| u.scheme() == "https" || host.ends_with(".onion"));
+                if !safe || host.is_empty() {
+                    anyhow::bail!("Esta web no va cifrada: Sombra no escribe contraseñas en ella.");
+                }
+                tabs::activate(app, sh, id);
+                let Some(pass) = sh.ask_password(client, &host).await else {
+                    anyhow::bail!("El usuario no ha escrito la contraseña.");
+                };
+                let now = url::Url::parse(&current_url(sh, id)).ok().and_then(|u| u.host_str().map(str::to_ascii_lowercase));
+                let still = tabs::eval_tab(app, id, probe_js(el)).await?;
+                if now.as_deref() != Some(host.as_str()) || still.get("password").and_then(|v| v.as_bool()) != Some(true) {
+                    anyhow::bail!("La página ha cambiado: no se ha escrito la contraseña. Vuelve a llamar a 'read'.");
+                }
+                let js = zeroize::Zeroizing::new(type_js(el, &pass));
+                tabs::eval_tab(app, id, js.to_string()).await?;
+                json!("contraseña escrita por el usuario")
+            } else {
+                let text = a.get("text").and_then(|v| v.as_str()).unwrap_or("");
+                tabs::eval_tab(app, id, type_js(el, text)).await?
+            };
             if a.get("submit").and_then(|v| v.as_bool()) == Some(true) {
                 let host = current_host(sh, id);
                 let ok = sh.ask_user("submit", json!({ "client": client, "host": host }), format!("«{client}» quiere enviar un formulario en {host}. ¿Lo permites?")).await;

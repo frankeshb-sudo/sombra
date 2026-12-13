@@ -15,6 +15,7 @@ mod doh;
 mod localport;
 mod downloads;
 mod import;
+mod lists;
 mod proxy;
 mod state;
 mod tabs;
@@ -263,6 +264,7 @@ async fn new_identity(app: AppHandle, sh: Sh<'_>) -> Result<(), String> {
         let _ = tabs::close(&app, &sh, *id).await;
     }
     sh.tor.new_identity();
+    tabs::rotate_private_seed();
     sh.sec("newIdLog", json!({}), "Nueva identidad de Tor: circuitos nuevos y pestañas Sombra borradas".into());
     // Si el motor no ha confirmado el borrado, no se abre sola una pestaña que podría heredar
     // algo: se avisa y el usuario abre otra cuando quiera.
@@ -652,6 +654,13 @@ fn resolve_approval(sh: Sh, id: u64, allow: bool) {
     sh.resolve_approval(id, allow);
 }
 
+/// Contraseña escrita por el usuario para la web en la que está una IA (o vacía: cancelar).
+#[tauri::command]
+fn resolve_password(sh: Sh, id: u64, pass: Option<String>) {
+    let pass = pass.map(zeroize::Zeroizing::new).filter(|p| !p.is_empty() && p.len() <= 512);
+    sh.resolve_password(id, pass);
+}
+
 #[tauri::command]
 fn get_logs(sh: Sh) -> Value {
     json!(*sh.logs.lock())
@@ -731,9 +740,9 @@ async fn vault_unlock(sh: Sh<'_>, password: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn vault_recover(sh: Sh<'_>, phrase: String, password: String, hint: String) -> Result<(), String> {
+async fn vault_recover(sh: Sh<'_>, phrase: String, password: String, hint: String, lang: String) -> Result<String, String> {
     let s = sh.inner().clone();
-    let r = blocking(move || s.vault.recover(&phrase, &password, &hint)).await?;
+    let r = blocking(move || s.vault.recover(&phrase, &password, &hint, &lang)).await?;
     if r.is_err() {
         sh.sec("vaultBadPhrase", json!({}), "Frase de recuperación incorrecta".into());
     }
@@ -783,7 +792,20 @@ fn active_host(app: &AppHandle, sh: &Shared) -> Option<(u32, String)> {
     if url.scheme() == "http" && !h.ends_with(".onion") && !proxy::is_local(&h) {
         return None;
     }
-    Some((id, url.host_str()?.to_string()))
+    let host = url.host_str()?.to_string();
+    vault_allowed(sh, id, &host).then_some((id, host))
+}
+
+/// ¿Puede la bóveda actuar en esta pestaña y web? No en las pestañas Sombra (ahí no se guarda
+/// nada, y guardar un inicio de sesión hecho por Tor lo uniría a tu identidad normal), ni con el
+/// modo pruebas encendido (todo pasa por Burp), ni en una web cuyo certificado no válido
+/// aceptaste (podría ser una copia falsa que se lleve la contraseña).
+fn vault_allowed(sh: &Shared, id: u32, host: &str) -> bool {
+    if tabs::tab_private(sh, id) || sh.burp.lock().is_some() {
+        return false;
+    }
+    let bad = sh.tabs.lock().list.iter().find(|t| t.id == id).map(|t| t.cert_bad.clone()).unwrap_or_default();
+    bad.is_empty() || !bad.trim_end_matches('.').eq_ignore_ascii_case(host.trim_end_matches('.'))
 }
 
 /// Copia una contraseña sin que Windows la guarde en el historial ni la suba a la nube, y la
@@ -864,6 +886,9 @@ async fn collect_creds(app: &AppHandle, sh: &Shared) {
         return;
     }
     let Some(host) = url.host_str().map(str::to_owned) else { return };
+    if !vault_allowed(sh, id, &host) {
+        return;
+    }
     let js = tabs::fp_call("take");
     let Ok(v) = tabs::eval_tab(app, id, js).await else { return };
     let Some(items) = v.get("items").and_then(Value::as_array) else { return };
@@ -1031,6 +1056,7 @@ fn main() {
             set_control,
             cut_ai,
             resolve_approval,
+            resolve_password,
             get_logs,
             clear_logs,
             page_privacy,
@@ -1904,8 +1930,28 @@ fn main() {
 
             // 3) Bloqueador (cargar las listas tarda un par de segundos).
             let sh_b = sh.clone();
+            let lists_dir = lists::dir(&sh.data_dir);
+            let ld = lists_dir.clone();
             std::thread::spawn(move || {
-                sh_b.set_blocker(blocker::Blocker::new());
+                sh_b.set_blocker(blocker::Blocker::with_lists(Some(&ld)));
+            });
+            // Listas al día: se mira a los 2 minutos de abrir y luego cada 6 horas (ver lists.rs).
+            let sh_l = sh.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_secs(120)).await;
+                loop {
+                    if lists::needs_update(&lists_dir) {
+                        match lists::update(&lists_dir, blocker::BUNDLED).await {
+                            Ok(()) => {
+                                let (s, d) = (sh_l.clone(), lists_dir.clone());
+                                let _ = tokio::task::spawn_blocking(move || s.set_blocker(blocker::Blocker::with_lists(Some(&d)))).await;
+                                log::info!("listas de bloqueo actualizadas");
+                            }
+                            Err(e) => log::warn!("no se han podido actualizar las listas de bloqueo: {e}"),
+                        }
+                    }
+                    tokio::time::sleep(std::time::Duration::from_secs(6 * 3600)).await;
+                }
             });
 
             // 4) Ventana y la interfaz.

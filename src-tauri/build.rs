@@ -27,7 +27,7 @@ fn main() {
         "remove_bookmark",
         "set_control",
         "cut_ai",
-        "resolve_approval",
+        "resolve_approval", "resolve_password",
         "get_logs",
         "clear_logs",
         "page_privacy",

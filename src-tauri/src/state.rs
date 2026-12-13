@@ -300,6 +300,8 @@ pub struct Shared {
     pub bookmarks: Mutex<Vec<Bookmark>>,
     pub history: Mutex<Vec<HistoryEntry>>,
     approvals: Mutex<HashMap<u64, oneshot::Sender<bool>>>,
+    /// Contraseñas que una IA necesita escribir: las escribe el usuario en Sombra (ver ask_password).
+    pw_asks: Mutex<HashMap<u64, oneshot::Sender<zeroize::Zeroizing<String>>>>,
     next_approval: AtomicU64,
     pub app: OnceLock<AppHandle>,
     pub data_dir: PathBuf,
@@ -359,6 +361,7 @@ impl Shared {
             settings: Mutex::new(settings),
             bookmarks: Mutex::new(bookmarks),
             approvals: Mutex::new(HashMap::new()),
+            pw_asks: Mutex::new(HashMap::new()),
             next_approval: AtomicU64::new(1),
             app: OnceLock::new(),
             vault: crate::vault::Vault::new(&data_dir),
@@ -780,6 +783,36 @@ impl Shared {
     pub fn deny_all_approvals(&self) {
         for (_, tx) in self.approvals.lock().drain() {
             let _ = tx.send(false);
+        }
+        self.pw_asks.lock().clear(); // sin respuesta: la IA recibe «no la ha escrito»
+    }
+
+    /// Una IA ha llegado a un campo de contraseña en `host`: Sombra le pide la contraseña al
+    /// usuario en su propia ventana y la devuelve (None si no la escribe en 3 minutos o cancela).
+    /// La IA nunca la ve: la escribe Sombra en la página.
+    pub async fn ask_password(&self, client: &str, host: &str) -> Option<zeroize::Zeroizing<String>> {
+        let id = self.next_approval.fetch_add(1, Ordering::Relaxed);
+        let (tx, rx) = oneshot::channel();
+        self.pw_asks.lock().insert(id, tx);
+        self.emit("pw-ask", serde_json::json!({ "id": id, "client": client, "host": host }));
+        if let Some(app) = self.app.get() {
+            use tauri::Manager;
+            if let Some(w) = app.get_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }
+        let res = tokio::time::timeout(Duration::from_secs(180), rx).await;
+        self.pw_asks.lock().remove(&id);
+        self.emit("approval-closed", id);
+        res.ok().and_then(|r| r.ok()).filter(|p| !p.is_empty())
+    }
+
+    /// Respuesta de la ventana de contraseña: `None` = cancelar.
+    pub fn resolve_password(&self, id: u64, pass: Option<zeroize::Zeroizing<String>>) {
+        let tx = self.pw_asks.lock().remove(&id);
+        if let (Some(tx), Some(p)) = (tx, pass) {
+            let _ = tx.send(p);
         }
     }
 }

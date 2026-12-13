@@ -31,7 +31,7 @@
     "allow-remove-bookmark",
     "allow-set-control",
     "allow-cut-ai",
-    "allow-resolve-approval",
+    "allow-resolve-approval", "allow-resolve-password",
     "allow-get-logs",
     "allow-clear-logs",
     "allow-page-privacy",

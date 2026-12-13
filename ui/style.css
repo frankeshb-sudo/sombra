@@ -147,6 +147,7 @@ select.pill { appearance: none; padding-right: 10px; max-width: 150px; }
 .alert .msg { flex: 1; }
 .alert button { border: 0; border-radius: 7px; padding: 5px 12px; background: var(--text); color: #16141f; }
 .alert button.no { background: transparent; color: var(--text); border: 1px solid var(--text); }
+.alert input.pw-ask { width: 220px; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
 
 main { flex: 1; display: flex; min-height: 0; }
 /* Ventana sin barra del sistema: un borde fino para poder redimensionarla (no si está maximizada). */
