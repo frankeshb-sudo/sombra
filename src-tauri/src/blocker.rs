@@ -190,10 +190,15 @@ mod tests {
         assert_eq!(b.check_url("https://adpfubcpihij.in/vt/lcev/tzuhhao?zi=531", web, "script"), Some(BlockKind::Ad));
         assert_eq!(b.check_url("https://www.adpfubcpihij.in/static/image/pn/5bd/da8/e0a/5bdda8e0a72aceef38f465e987a0c099bf0ee6dd.jpg", web, "image"), Some(BlockKind::Ad));
         assert_eq!(b.check_url("https://qwertzuiopas.online/kfjeu", web, "script"), Some(BlockKind::Ad));
+        // Los de 2026-12-13: ruta de 7 letras y un segundo dominio más corto.
+        assert_eq!(b.check_url("https://miqompwhaaxl.in/ttorwyk", web, "script"), Some(BlockKind::Ad));
+        assert_eq!(b.check_url("https://apxcacok.in/ttorwyk", web, "script"), Some(BlockKind::Ad));
         // Lo normal no se toca: con subdominio, nombre corto, ruta con carpetas, extensión o consulta,
         // de la propia web, o que no es un script.
         assert_eq!(b.check_url("https://unpkg.com/react", web, "script"), None);
         assert_eq!(b.check_url("https://cdn.cloudflare.com/jquery", web, "script"), None);
+        assert_eq!(b.check_url("https://jquery.com/jquery", web, "script"), None);
+        assert_eq!(b.check_url("https://qwertzuiopas.online/kfjeuabcd", web, "script"), None);
         assert_eq!(b.check_url("https://qwertzuiopas.online/kfjeu/app", web, "script"), None);
         assert_eq!(b.check_url("https://qwertzuiopas.online/kfjeu.js", web, "script"), None);
         assert_eq!(b.check_url("https://qwertzuiopas.online/kfjeu?v=1", web, "script"), None);

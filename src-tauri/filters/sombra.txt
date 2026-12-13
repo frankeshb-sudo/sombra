@@ -16,9 +16,11 @@
 ! lo pide a un dominio inventado:
 !   https://adpfubcpihij.in/mcawi
 ! Se bloquea ese dominio y, para cuando lo cambien, la forma: script de otro sitio, dominio de solo
-! dos partes con 10-16 letras y una ruta de 4-6 letras sin nada más (ni carpetas, ni punto, ni ?).
+! dos partes con 8-16 letras y una ruta de 4-8 letras sin nada más (ni carpetas, ni punto, ni ?).
+! 2026-12-13: ya usa rutas de 7 letras y, si se bloquea un dominio, prueba otro más corto:
+!   https://miqompwhaaxl.in/ttorwyk  →  https://apxcacok.in/ttorwyk
 ||adpfubcpihij.in^
-/^https:\/\/[a-z]{10,16}\.[a-z]{2,6}\/[a-z]{4,6}$/$script,third-party,match-case
+/^https:\/\/[a-z]{8,16}\.[a-z]{2,6}\/[a-z]{4,8}$/$script,third-party,match-case
 !
 ! Red de anuncios dentro de un reproductor de vídeo (vista 2026-12-13): el reproductor carga
 !   https://feafree.org/14/0ed591400877d316744c6353cd338f08
