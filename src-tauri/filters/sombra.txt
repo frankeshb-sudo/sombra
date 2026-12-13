@@ -19,3 +19,12 @@
 ! dos partes con 10-16 letras y una ruta de 4-6 letras sin nada más (ni carpetas, ni punto, ni ?).
 ||adpfubcpihij.in^
 /^https:\/\/[a-z]{10,16}\.[a-z]{2,6}\/[a-z]{4,6}$/$script,third-party,match-case
+!
+! Red de anuncios dentro de un reproductor de vídeo (vista 2026-12-13): el reproductor carga
+!   https://feafree.org/14/0ed591400877d316744c6353cd338f08
+! (un número y la clave de 32 cifras hexadecimales del editor), que pide más piezas al mismo
+! dominio (/20, /3, /25…) y pinta encima del vídeo tarjetas «Click here / To continue watching» y
+! «Are you 18+?», además de abrir ventanas. Se bloquea el dominio y, para cuando lo cambien, la forma
+! del cargador: script de otro sitio con solo un número de 1-2 cifras y 32 cifras hexadecimales.
+||feafree.org^
+/^https:\/\/[a-z0-9-]{3,30}\.[a-z]{2,6}\/[0-9]{1,2}\/[0-9a-f]{32}$/$script,third-party,match-case

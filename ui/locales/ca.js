@@ -207,6 +207,7 @@ I18N.ca = {
   openNormal: "Obrir en una pestanya normal",
   notice_onionFromWeb: "Un web normal ha intentat obrir una adreça .onion pel seu compte. Sombra no l'obre sola: aquest web podria unir la teva IP real amb la teva visita per Tor. Si hi vols anar, obre-la tu.",
   notice_popupBlocked: "Sombra ha bloquejat una finestra de {h}: els webs l'obren aprofitant el teu clic, gairebé sempre per a publicitat. Si la volies, obre-la.",
+  notice_popupBlockedN: "Sombra ha bloquejat {n} finestres en aquest web (l'última, de {h}): gairebé sempre són publicitat. Si volies l'última, obre-la.",
   openPopup: "Obrir",
   openSombra: "Obrir en una pestanya Sombra",
   fsNote: "{host} és a pantalla completa · prem Esc per sortir",

@@ -207,6 +207,7 @@ I18N.pt = {
   openNormal: "Abrir num separador normal",
   notice_onionFromWeb: "Um site normal tentou abrir sozinho um endereço .onion. O Sombra não o abre automaticamente: esse site poderia ligar o teu IP real à tua visita pelo Tor. Se quiseres ir, abre-o tu.",
   notice_popupBlocked: "O Sombra bloqueou uma janela para {h}: os sites abrem-na aproveitando o teu clique, quase sempre para publicidade. Se a querias, abre-a.",
+  notice_popupBlockedN: "O Sombra bloqueou {n} janelas neste site (a última, de {h}): quase sempre são publicidade. Se querias a última, abre-a.",
   openPopup: "Abrir",
   openSombra: "Abrir num separador Sombra",
   fsNote: "{host} está em ecrã inteiro · prime Esc para sair",

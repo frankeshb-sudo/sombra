@@ -200,4 +200,21 @@ mod tests {
         assert_eq!(b.check_url("https://qwertzuiopas.online/kfjeu", "https://qwertzuiopas.online/", "script"), None);
         assert_eq!(b.check_url("https://qwertzuiopas.online/kfjeu", web, "image"), None);
     }
+
+    #[test]
+    fn reglas_propias_tarjetas_en_el_reproductor() {
+        let b = Blocker::new();
+        let web = "https://reproductor.example/e/abc123";
+        // El cargador visto, todo lo que cuelga de su dominio, y otro inventado con la misma forma.
+        assert_eq!(b.check_url("https://feafree.org/14/0ed591400877d316744c6353cd338f08", web, "script"), Some(BlockKind::Ad));
+        assert_eq!(b.check_url("https://feafree.org/20", web, "script"), Some(BlockKind::Ad));
+        assert_eq!(b.check_url("https://feafree.org/25", web, "fetch"), Some(BlockKind::Ad));
+        assert_eq!(b.check_url("https://otra-red.xyz/7/aaaaaaaaaabbbbbbbbbbccccccccccdd", web, "script"), Some(BlockKind::Ad));
+        // Lo normal no se toca: con extensión, ruta más larga, mayúsculas, de la propia web o una imagen.
+        assert_eq!(b.check_url("https://cdn.example.com/14/0ed591400877d316744c6353cd338f08.js", web, "script"), None);
+        assert_eq!(b.check_url("https://cdn.example.com/v/14/0ed591400877d316744c6353cd338f08", web, "script"), None);
+        assert_eq!(b.check_url("https://cdn.example.com/14/0ED591400877D316744C6353CD338F08", web, "script"), None);
+        assert_eq!(b.check_url("https://reproductor.example/14/0ed591400877d316744c6353cd338f08", web, "script"), None);
+        assert_eq!(b.check_url("https://cdn.example.com/14/0ed591400877d316744c6353cd338f08", web, "image"), None);
+    }
 }

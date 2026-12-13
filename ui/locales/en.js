@@ -205,6 +205,7 @@ I18N.en = {
   openNormal: "Open in normal tab",
   notice_onionFromWeb: "A normal website tried to open a .onion address by itself. Sombra doesn't open it automatically: that site could link your real IP with your Tor visit. If you want to go, open it yourself.",
   notice_popupBlocked: "Sombra blocked a window to {h}: sites open these using your click, almost always for ads. If you wanted it, open it.",
+  notice_popupBlockedN: "Sombra has blocked {n} windows on this site (the last one from {h}): they are almost always ads. If you wanted the last one, open it.",
   openPopup: "Open",
   openSombra: "Open in Sombra tab",
   fsNote: "{host} is now full screen · press Esc to exit",

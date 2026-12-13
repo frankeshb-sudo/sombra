@@ -207,6 +207,7 @@ I18N.zh = {
   openNormal: "在普通标签页中打开",
   notice_onionFromWeb: "一个普通网站试图自行打开 .onion 地址。Sombra 不会自动打开它：该网站可能会把你的真实 IP 与你通过 Tor 的访问关联起来。如果你想去，请自己打开。",
   notice_popupBlocked: "Sombra 拦截了一个指向 {h} 的窗口：网站会利用你的点击打开这类窗口，几乎都是广告。如果你需要，请打开它。",
+  notice_popupBlockedN: "Sombra 已在此网站拦截 {n} 个窗口（最后一个来自 {h}）：几乎都是广告。如果你需要最后一个，请打开它。",
   openPopup: "打开",
   openSombra: "在 Sombra 标签页中打开",
   fsNote: "{host} 已全屏 · 按 Esc 退出",

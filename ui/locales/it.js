@@ -207,6 +207,7 @@ I18N.it = {
   openNormal: "Apri in una scheda normale",
   notice_onionFromWeb: "Un sito normale ha provato ad aprire da solo un indirizzo .onion. Sombra non lo apre automaticamente: quel sito potrebbe collegare il tuo IP reale alla tua visita tramite Tor. Se vuoi andarci, aprilo tu.",
   notice_popupBlocked: "Sombra ha bloccato una finestra verso {h}: i siti la aprono sfruttando il tuo clic, quasi sempre per pubblicità. Se la volevi, aprila.",
+  notice_popupBlockedN: "Sombra ha bloccato {n} finestre su questo sito (l'ultima da {h}): sono quasi sempre pubblicità. Se volevi l'ultima, aprila.",
   openPopup: "Apri",
   openSombra: "Apri in una scheda Sombra",
   fsNote: "{host} è a schermo intero · premi Esc per uscire",
