@@ -250,18 +250,24 @@ fn set_country(sh: Sh, code: Option<String>) -> Result<(), String> {
 /// Se borran los datos de las pestañas Sombra, se cierran y se abre una limpia.
 #[tauri::command]
 async fn new_identity(app: AppHandle, sh: Sh<'_>) -> Result<(), String> {
+    renew_identity(&app, sh.inner()).await
+}
+
+/// La única forma de hacer «Nueva identidad» (botón, limpiador y puerta de control): borra y
+/// cierra las pestañas Sombra, circuitos nuevos, huella nueva y una pestaña limpia.
+pub async fn renew_identity(app: &AppHandle, sh: &std::sync::Arc<state::Shared>) -> Result<(), String> {
     let ids: Vec<u32> = sh.tabs.lock().list.iter().filter(|t| t.private).map(|t| t.id).collect();
     // Todas las pestañas Sombra comparten un perfil temporal: con borrarlo desde una basta.
     // Se espera a que acabe antes de cerrarlas y abrir la nueva.
     let mut cleared = false;
     for id in &ids {
-        if tabs::clear_profile_and_wait(&app, *id).await {
+        if tabs::clear_profile_and_wait(app, *id).await {
             cleared = true;
             break;
         }
     }
     for id in &ids {
-        let _ = tabs::close(&app, &sh, *id).await;
+        let _ = tabs::close(app, sh, *id).await;
     }
     sh.tor.new_identity();
     tabs::rotate_private_seed();
@@ -272,7 +278,7 @@ async fn new_identity(app: AppHandle, sh: Sh<'_>) -> Result<(), String> {
         return Err("newIdNotCleared".into());
     }
     if !ids.is_empty() {
-        tabs::new_tab_mode(&app, &sh, None, true).await.map_err(e2s)?;
+        tabs::new_tab_mode(app, sh, None, true).await.map_err(e2s)?;
     }
     Ok(())
 }
@@ -555,7 +561,7 @@ async fn clean(app: AppHandle, sh: Sh<'_>, opts: Value) -> Result<Value, String>
         done.push("logs");
     }
     if on("identity") {
-        sh.tor.new_identity();
+        let _ = renew_identity(&app, sh.inner()).await;
         done.push("identity");
     }
     if on("tabs") {
@@ -801,11 +807,7 @@ fn active_host(app: &AppHandle, sh: &Shared) -> Option<(u32, String)> {
 /// modo pruebas encendido (todo pasa por Burp), ni en una web cuyo certificado no válido
 /// aceptaste (podría ser una copia falsa que se lleve la contraseña).
 fn vault_allowed(sh: &Shared, id: u32, host: &str) -> bool {
-    if tabs::tab_private(sh, id) || sh.burp.lock().is_some() {
-        return false;
-    }
-    let bad = sh.tabs.lock().list.iter().find(|t| t.id == id).map(|t| t.cert_bad.clone()).unwrap_or_default();
-    bad.is_empty() || !bad.trim_end_matches('.').eq_ignore_ascii_case(host.trim_end_matches('.'))
+    !tabs::tab_private(sh, id) && tabs::secrets_ok(sh, host)
 }
 
 /// Copia una contraseña sin que Windows la guarde en el historial ni la suba a la nube, y la
@@ -886,11 +888,16 @@ async fn collect_creds(app: &AppHandle, sh: &Shared) {
         return;
     }
     let Some(host) = url.host_str().map(str::to_owned) else { return };
-    if !vault_allowed(sh, id, &host) {
+    if tabs::tab_private(sh, id) {
         return;
     }
     let js = tabs::fp_call("take");
     let Ok(v) = tabs::eval_tab(app, id, js).await else { return };
+    // Con certificado no válido o modo pruebas se recoge igual, pero se tira: que no se quede en
+    // la página y se guarde después, cuando ya no haya Burp.
+    if !vault_allowed(sh, id, &host) {
+        return;
+    }
     let Some(items) = v.get("items").and_then(Value::as_array) else { return };
     if items.is_empty() || v.get("host").and_then(Value::as_str) != Some(host.as_str()) {
         return;
@@ -1940,8 +1947,10 @@ fn main() {
             tauri::async_runtime::spawn(async move {
                 tokio::time::sleep(std::time::Duration::from_secs(120)).await;
                 loop {
-                    if lists::needs_update(&lists_dir) {
-                        match lists::update(&lists_dir, blocker::BUNDLED).await {
+                    // Con el bloqueo apagado no se descarga nada. Por Tor si ya está conectado.
+                    if sh_l.blocking_enabled.load(std::sync::atomic::Ordering::Relaxed) && lists::needs_update(&lists_dir) {
+                        let tor = sh_l.tor.is_ready().then(|| sh_l.tor.clone());
+                        match lists::update(&lists_dir, blocker::BUNDLED, tor).await {
                             Ok(()) => {
                                 let (s, d) = (sh_l.clone(), lists_dir.clone());
                                 let _ = tokio::task::spawn_blocking(move || s.set_blocker(blocker::Blocker::with_lists(Some(&d)))).await;

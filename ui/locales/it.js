@@ -72,6 +72,7 @@ I18N.it = {
   ap_newAi: '«{client}» vuole controllare Sombra. Lo permetti per questa sessione?',
   ap_submit: '«{client}» vuole inviare un modulo su {host}. Lo permetti?',
   ap_aiTab: "«{client}» vuole usare la tua scheda di {host} (potrebbe leggerne il contenuto). Lo permetti?",
+  ap_newId: "«{client}» vuole una Nuova identità: le schede Sombra verranno cancellate e chiuse. Consentire?",
   ap_pwAsk: "«{client}» ha bisogno della tua password di {host}. Scrivila qui: Sombra la inserirà nel sito e «{client}» non la vedrà.",
   pwAskGo: "Inserisci nel sito",
   notice_password: 'Un’IA è arrivata a un campo password: scrivila tu nella pagina.',

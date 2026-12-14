@@ -22,7 +22,7 @@ Solo a lo necesario para lo que tú haces:
 - **El buscador que elijas** cuando buscas desde la barra (por defecto, DuckDuckGo por Tor).
 - **Microsoft Edge WebView2**, el motor de las páginas en Windows, que Windows mantiene actualizado. Política de Microsoft: <https://privacy.microsoft.com/privacystatement>.
 
-Las listas de bloqueo de anuncios van dentro del programa: no se descargan.
+- **Las webs de las listas de bloqueo** (easylist.to, easylist-downloads.adblockplus.org y secure.fanboy.co.nz), cada pocos días y solo si el bloqueo de anuncios está encendido, para tener las listas al día. Se descargan por Tor si ya está conectado; no se envía nada tuyo. Si no se pueden bajar, se usan las que van dentro del programa.
 
 ## Control para IAs
 

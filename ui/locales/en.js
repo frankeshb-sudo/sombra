@@ -70,6 +70,7 @@ I18N.en = {
   ap_newAi: '“{client}” wants to control Sombra. Allow it for this session?',
   ap_submit: '“{client}” wants to submit a form on {host}. Allow it?',
   ap_aiTab: "“{client}” wants to use your {host} tab (it could read what's in it). Allow?",
+  ap_newId: "“{client}” wants a New identity: Sombra tabs will be wiped and closed. Allow?",
   ap_pwAsk: "“{client}” needs your {host} password. Type it here: Sombra will enter it on the site and “{client}” won't see it.",
   pwAskGo: "Enter on site",
   notice_password: 'An AI reached a password field: type it yourself on the page.',

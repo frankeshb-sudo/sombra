@@ -72,6 +72,7 @@ I18N.ja = {
   ap_newAi: '「{client}」が Sombra を操作しようとしています。このセッションで許可しますか？',
   ap_submit: '「{client}」が {host} でフォームを送信しようとしています。許可しますか？',
   ap_aiTab: "「{client}」が {host} のタブを使おうとしています（内容を読める可能性があります）。許可しますか？",
+  ap_newId: "「{client}」が新しい ID を求めています。Sombra タブは消去されて閉じられます。許可しますか？",
   ap_pwAsk: "「{client}」が {host} のパスワードを必要としています。ここに入力してください。Sombra がサイトに入力し、「{client}」には見えません。",
   pwAskGo: "サイトに入力",
   notice_password: 'AI がパスワード欄に到達しました。ページでご自身で入力してください。',

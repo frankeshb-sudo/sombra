@@ -72,6 +72,7 @@ I18N.ca = {
   ap_newAi: '«{client}» vol controlar Sombra. Li dones permís durant aquesta sessió?',
   ap_submit: '«{client}» vol enviar un formulari a {host}. Ho permets?',
   ap_aiTab: "«{client}» vol fer servir la teva pestanya de {host} (podria llegir-ne el contingut). Ho permets?",
+  ap_newId: "«{client}» vol fer Identitat nova: s'esborren i es tanquen les pestanyes Sombra. Ho permets?",
   ap_pwAsk: "«{client}» necessita la teva contrasenya de {host}. Escriu-la aquí: Sombra la posarà al web i «{client}» no la veurà.",
   pwAskGo: "Posar al web",
   notice_password: 'Una IA ha arribat a un camp de contrasenya: escriu-la tu a la pàgina.',

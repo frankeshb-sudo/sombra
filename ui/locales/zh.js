@@ -72,6 +72,7 @@ I18N.zh = {
   ap_newAi: '“{client}”想要控制 Sombra。是否在本次会话中允许？',
   ap_submit: '“{client}”想在 {host} 上提交表单。是否允许？',
   ap_aiTab: "“{client}”想使用你的 {host} 标签页（可能会读取其中内容）。允许吗？",
+  ap_newId: "“{client}”想要新身份：Sombra 标签页将被清除并关闭。允许吗？",
   ap_pwAsk: "“{client}”需要你在 {host} 的密码。请在这里输入：Sombra 会把它填到网站上，“{client}”看不到。",
   pwAskGo: "填入网站",
   notice_password: '有 AI 到达了密码栏：请你自己在页面上输入。',

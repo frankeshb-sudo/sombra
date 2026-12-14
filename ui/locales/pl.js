@@ -72,6 +72,7 @@ I18N.pl = {
   ap_newAi: '„{client}” chce sterować Sombrą. Zezwolić na tę sesję?',
   ap_submit: '„{client}” chce wysłać formularz na {host}. Zezwolić?',
   ap_aiTab: "„{client}” chce użyć Twojej karty {host} (mógłby przeczytać jej zawartość). Pozwolić?",
+  ap_newId: "„{client}” chce Nowej tożsamości: karty Sombra zostaną wyczyszczone i zamknięte. Zezwolić?",
   ap_pwAsk: "„{client}” potrzebuje Twojego hasła do {host}. Wpisz je tutaj: Sombra wpisze je na stronie, a „{client}” go nie zobaczy.",
   pwAskGo: "Wpisz na stronie",
   notice_password: 'SI doszła do pola hasła: wpisz je sam na stronie.',

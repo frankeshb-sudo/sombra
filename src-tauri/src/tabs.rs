@@ -31,6 +31,19 @@ pub fn rotate_private_seed() {
     PRIVATE_EPOCH.store(rand::random(), std::sync::atomic::Ordering::Relaxed);
 }
 
+/// ¿Se pueden usar contraseñas (bóveda o las que escribe el usuario para una IA) en esta web?
+/// No con el modo pruebas encendido (todo pasa por Burp) ni si la web ha dado en esta sesión un
+/// certificado no válido (podría ser una copia falsa que se lleve la contraseña).
+pub fn secrets_ok(sh: &Shared, host: &str) -> bool {
+    let h = host.trim_end_matches('.').to_ascii_lowercase();
+    sh.burp.lock().is_none() && !h.is_empty() && !sh.cert_bad_hosts.lock().contains(&h)
+}
+
+/// Dirección real de la pestaña según el motor (no la de la lista, que va un poco por detrás).
+pub fn engine_url(app: &AppHandle, id: u32) -> Option<url::Url> {
+    app.get_webview(&label(id))?.url().ok()
+}
+
 /// Semilla del ruido de huella para una pestaña de este modo.
 pub fn fp_seed(private: bool) -> u32 {
     let base = ENGINE.get().map(|e| e.fp_seed[private as usize]).unwrap_or(0);
@@ -286,10 +299,13 @@ const WORKER_FP_JS: &str = r#"(() => { try {
   const OC = self.OffscreenCanvas && OffscreenCanvas.prototype;
   if (OC && GID) {
     const GCX = OC.getContext;
+    const noiseS = (data, s) => { const r = rng(s); for (let i = Math.floor(r() * 40); i < data.length; i += 16 + Math.floor(r() * 48)) { if ((i & 3) !== 3) data[i] ^= 1; } };
     wrap(OC, 'convertToBlob', orig => function () {
-      try { if (this.width && this.height && this.width * this.height <= 4000000) {
+      try { if (this.width && this.height) {
         const c = new OffscreenCanvas(this.width, this.height), x = GCX.call(c, '2d');
-        x.drawImage(this, 0, 0); const d = GID.call(x, 0, 0, c.width, c.height); noise(d.data); x.putImageData(d, 0, 0);
+        x.drawImage(this, 0, 0);
+        if (c.width * c.height <= 4000000) { const d = GID.call(x, 0, 0, c.width, c.height); noise(d.data); x.putImageData(d, 0, 0); }
+        else for (let y = 0; y < c.height; y += 256) { const h = Math.min(256, c.height - y); const d = GID.call(x, 0, y, c.width, h); noiseS(d.data, SEED ^ y ^ d.data.length); x.putImageData(d, 0, y); }
         return orig.apply(c, arguments); } } catch (e) {}
       return orig.apply(this, arguments);
     });
@@ -368,7 +384,8 @@ fn privacy_script(seed: u32, strict: bool, yt: bool, private: bool) -> String {
     // Contraseñas: al enviar un formulario con contraseña, Sombra pregunta si se guarda.
     // La página no avisa a nadie: Sombra pasa a recoger el aviso cada poco (take). La web
     // se identifica en Sombra por la dirección real de la pestaña, no por lo que diga la página.
-    if (window.top === window) {
+    // En el modo Sombra no se instala: ahí la bóveda no guarda nada.
+    if (!__PRIVATE__ && window.top === window) {
       const fsubmit = HTMLFormElement.prototype.submit;
       const sent = new Map();
       const vis = e => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
@@ -455,45 +472,47 @@ fn privacy_script(seed: u32, strict: bool, yt: bool, private: bool) -> String {
     const C2D = window.CanvasRenderingContext2D && CanvasRenderingContext2D.prototype;
     const GID = C2D && C2D.getImageData, GCX = window.HTMLCanvasElement && HTMLCanvasElement.prototype.getContext;
     if (C2D) wrap(C2D, 'getImageData', orig => function () { note('canvas'); const r = orig.apply(this, arguments); try { noise(r.data); } catch (e) {} return r; });
+    const O2D = window.OffscreenCanvasRenderingContext2D && OffscreenCanvasRenderingContext2D.prototype;
+    const OGID = O2D && O2D.getImageData, OGCX = window.OffscreenCanvas && OffscreenCanvas.prototype.getContext;
     if (window.OffscreenCanvasRenderingContext2D) wrap(OffscreenCanvasRenderingContext2D.prototype, 'getImageData', orig => function () { note('canvas'); const r = orig.apply(this, arguments); try { noise(r.data); } catch (e) {} return r; });
+    // Exportar un canvas (imagen o archivo): se exporta una copia con ruido, el de la web no se
+    // toca. Canvas grande: el ruido va por bandas de 256 filas, cubriendo toda la imagen sin
+    // pedir todos los píxeles de golpe (antes solo unos trozos, que se podían esquivar).
+    const noiseS = (data, s) => { const r = rng(s); for (let i = Math.floor(r() * 40); i < data.length; i += 16 + Math.floor(r() * 48)) { if ((i & 3) !== 3) data[i] ^= 1; } };
+    const noisyCopy = (src, c, x, gid) => {
+      x.drawImage(src, 0, 0);
+      if (c.width * c.height <= 4000000) { const d = gid.call(x, 0, 0, c.width, c.height); noise(d.data); x.putImageData(d, 0, 0); return c; }
+      for (let y = 0; y < c.height; y += 256) { const h = Math.min(256, c.height - y); const d = gid.call(x, 0, y, c.width, h); noiseS(d.data, SEED ^ y ^ d.data.length); x.putImageData(d, 0, y); }
+      return c;
+    };
     const HC = window.HTMLCanvasElement && HTMLCanvasElement.prototype;
     if (HC && C2D) {
-      // Se exporta una copia con ruido: el canvas de la web no se toca (antes se modificaba).
       for (const m of ['toDataURL', 'toBlob']) {
         wrap(HC, m, orig => function () {
           note('canvas');
           try {
-            if (this.width && this.height && this.width * this.height <= 4000000) {
-              const c = document.createElement('canvas');
-              c.width = this.width; c.height = this.height;
-              const x = GCX.call(c, '2d');
-              x.drawImage(this, 0, 0);
-              const d = GID.call(x, 0, 0, c.width, c.height);
-              noise(d.data);
-              x.putImageData(d, 0, 0);
-              return orig.apply(c, arguments);
-            }
-            // Canvas muy grande: copiar todos sus píxeles costaría demasiada memoria; el ruido va
-            // en unos trozos de 256×256 (siempre los mismos para esta web y sesión). Antes salía limpio.
             if (this.width && this.height) {
               const c = document.createElement('canvas');
               c.width = this.width; c.height = this.height;
-              const x = GCX.call(c, '2d');
-              x.drawImage(this, 0, 0);
-              const r = rng(SEED ^ this.width ^ (this.height << 16));
-              for (let k = 0; k < 8; k++) {
-                const w = Math.min(256, c.width), h = Math.min(256, c.height);
-                const px = Math.floor(r() * (c.width - w + 1)), py = Math.floor(r() * (c.height - h + 1));
-                const d = GID.call(x, px, py, w, h);
-                noise(d.data);
-                x.putImageData(d, px, py);
-              }
-              return orig.apply(c, arguments);
+              return orig.apply(noisyCopy(this, c, GCX.call(c, '2d'), GID), arguments);
             }
           } catch (e) {}
           return orig.apply(this, arguments);
         });
       }
+    }
+    // Lo mismo con los canvas fuera de pantalla (OffscreenCanvas), que antes salían limpios.
+    if (window.OffscreenCanvas && OGID) {
+      wrap(OffscreenCanvas.prototype, 'convertToBlob', orig => function () {
+        note('canvas');
+        try {
+          if (this.width && this.height) {
+            const c = new OffscreenCanvas(this.width, this.height);
+            return orig.apply(noisyCopy(this, c, OGCX.call(c, '2d'), OGID), arguments);
+          }
+        } catch (e) {}
+        return orig.apply(this, arguments);
+      });
     }
     for (const G of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
       if (!G) continue;
@@ -1064,9 +1083,11 @@ unsafe fn worker_hooks(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICo
     let (Some(attached), Some(paused)) = (receiver("Target.attachedToTarget"), receiver("Debugger.paused")) else { return };
     // Workers en pausa esperando el ruido (solo esos: cualquier otra pausa no es de Sombra).
     let waiting: std::rc::Rc<std::cell::RefCell<std::collections::HashSet<String>>> = Default::default();
+    // Todos los Workers vistos: si alguno se para otra vez (no debería), se le deja seguir.
+    let known: std::rc::Rc<std::cell::RefCell<std::collections::HashSet<String>>> = Default::default();
     let mut token = 0i64;
     let expr = serde_json::json!({ "expression": WORKER_FP_JS.replace("__SEED__", &fp_seed(private).to_string()), "silent": true }).to_string();
-    let (c, w) = (c11.clone(), waiting.clone());
+    let (c, w, k) = (c11.clone(), waiting.clone(), known.clone());
     let ok_paused = paused.add_DevToolsProtocolEventReceived(
         &webview2_com::DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
             let Some(a) = args else { return Ok(()) };
@@ -1077,6 +1098,9 @@ unsafe fn worker_hooks(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICo
             }
             let sid = webview2_com::take_pwstr(p);
             if !w.borrow_mut().remove(&sid) {
+                if k.borrow().contains(&sid) {
+                    cdp_session(&c, &sid, "Debugger.resume", "{}", None);
+                }
                 return Ok(());
             }
             // Pase lo que pase con el ruido, el Worker sigue (sin depurador, para que no se pare más).
@@ -1093,7 +1117,7 @@ unsafe fn worker_hooks(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICo
     if ok_paused.is_err() {
         return; // sin quien los deje seguir, no se piden Workers parados
     }
-    let (c, w) = (c11.clone(), waiting.clone());
+    let (c, w, k) = (c11.clone(), waiting.clone(), known.clone());
     let ok_attached = attached.add_DevToolsProtocolEventReceived(
         &webview2_com::DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
             let Some(a) = args else { return Ok(()) };
@@ -1105,12 +1129,19 @@ unsafe fn worker_hooks(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICo
             let Some(sid) = v["sessionId"].as_str().map(str::to_owned) else { return Ok(()) };
             if matches!(v["targetInfo"]["type"].as_str(), Some("worker" | "shared_worker" | "service_worker")) {
                 w.borrow_mut().insert(sid.clone());
+                {
+                    let mut kn = k.borrow_mut();
+                    if kn.len() > 5000 {
+                        kn.clear();
+                    }
+                    kn.insert(sid.clone());
+                }
                 cdp_session(&c, &sid, "Debugger.enable", "{}", None);
                 cdp_session(&c, &sid, "Debugger.setInstrumentationBreakpoint", r#"{"instrumentation":"beforeScriptExecution"}"#, None);
-            } else {
-                // Un iframe de otra web (proceso aparte): sus Workers también se paran y se tratan.
-                cdp_session(&c, &sid, "Target.setAutoAttach", AUTO, None);
             }
+            // Workers creados dentro de este Worker o de este iframe de otra web: también se
+            // paran y se tratan (si no, un Worker dentro de otro se saltaba el ruido).
+            cdp_session(&c, &sid, "Target.setAutoAttach", AUTO, None);
             cdp_session(&c, &sid, "Runtime.runIfWaitingForDebugger", "{}", None);
             Ok(())
         })),
@@ -1306,6 +1337,13 @@ fn windows_hooks(pw: tauri::webview::PlatformWebview, sh: Arc<Shared>, id: u32, 
                                 if !private && burp_cert(&sh2, &a, &h) {
                                     let _ = a.SetAction(webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_ALWAYS_ALLOW);
                                     return Ok(());
+                                }
+                                // Se apunta para toda la sesión (no se pisa con la de otra web de la página).
+                                {
+                                    let mut bad = sh2.cert_bad_hosts.lock();
+                                    if bad.len() < 1000 {
+                                        bad.insert(h.trim_end_matches('.').to_ascii_lowercase());
+                                    }
                                 }
                                 update_tab(&sh2, id, |t| t.cert_bad = h);
                             }

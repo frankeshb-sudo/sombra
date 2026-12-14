@@ -1173,7 +1173,9 @@ listen('pw-ask', (ev) => {
   ]);
   a.insertBefore(inp, a.querySelector('button'));
   inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); a.querySelector('button').click(); } };
-  inp.focus();
+  // No se quita el cursor a quien ya está escribiendo en Sombra (otra casilla, la barra).
+  const ae = document.activeElement;
+  if (!(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) inp.focus();
   approvalEls.set(id, a);
 });
 listen('approval-closed', (ev) => { const a = approvalEls.get(ev.payload); if (a) { a.remove(); approvalEls.delete(ev.payload); reportRect(); } });

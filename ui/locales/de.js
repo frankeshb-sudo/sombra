@@ -72,6 +72,7 @@ I18N.de = {
   ap_newAi: '„{client}“ möchte Sombra steuern. Für diese Sitzung erlauben?',
   ap_submit: '„{client}“ möchte ein Formular auf {host} absenden. Erlauben?',
   ap_aiTab: "„{client}“ möchte deinen Tab mit {host} verwenden (es könnte den Inhalt lesen). Erlauben?",
+  ap_newId: "„{client}“ möchte eine Neue Identität: Sombra-Tabs werden gelöscht und geschlossen. Erlauben?",
   ap_pwAsk: "„{client}“ braucht dein Passwort für {host}. Gib es hier ein: Sombra trägt es auf der Website ein, und „{client}“ sieht es nicht.",
   pwAskGo: "Auf der Website eintragen",
   notice_password: 'Eine KI hat ein Passwortfeld erreicht: Gib es selbst auf der Seite ein.',

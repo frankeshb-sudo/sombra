@@ -72,6 +72,7 @@ I18N.pt = {
   ap_newAi: '«{client}» quer controlar o Sombra. Permitir nesta sessão?',
   ap_submit: '«{client}» quer enviar um formulário em {host}. Permitir?',
   ap_aiTab: "«{client}» quer usar o teu separador de {host} (poderia ler o que tem). Permites?",
+  ap_newId: "«{client}» quer uma Nova identidade: os separadores Sombra serão apagados e fechados. Permitir?",
   ap_pwAsk: "«{client}» precisa da tua palavra-passe de {host}. Escreve-a aqui: o Sombra coloca-a no site e «{client}» não a vê.",
   pwAskGo: "Pôr no site",
   notice_password: 'Uma IA chegou a um campo de palavra-passe: escreva-a você na página.',

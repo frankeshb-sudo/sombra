@@ -359,24 +359,30 @@ async fn run(ctx: &Ctx, client: &str, action: &str, a: &Value) -> anyhow::Result
             let r = if info.get("password").and_then(|v| v.as_bool()) == Some(true) {
                 // La contraseña nunca la pone la IA (lo que mande en "text" se ignora): Sombra se
                 // la pide al usuario en su propia ventana, con el nombre real de la web, y la
-                // escribe ella. Solo en webs cifradas, y si la página no ha cambiado mientras.
-                let url = url::Url::parse(&current_url(sh, id)).ok();
-                let host = url.as_ref().and_then(|u| u.host_str()).unwrap_or("").to_ascii_lowercase();
-                let safe = url.as_ref().is_some_and(|u| u.scheme() == "https" || host.ends_with(".onion"));
-                if !safe || host.is_empty() {
+                // escribe ella. Solo en webs cifradas, sin certificado no válido ni modo pruebas,
+                // y solo si al acabar sigue en la misma web (origen completo) y en un campo de
+                // contraseña de verdad (type=password, no uno que la página diga que lo es).
+                let url = tabs::engine_url(app, id).ok_or_else(|| anyhow::anyhow!("La pestaña ya no existe."))?;
+                let host = url.host_str().unwrap_or("").trim_end_matches('.').to_ascii_lowercase();
+                let cifrada = url.scheme() == "https" || (url.scheme() == "http" && host.ends_with(".onion"));
+                if !cifrada || host.is_empty() {
                     anyhow::bail!("Esta web no va cifrada: Sombra no escribe contraseñas en ella.");
                 }
+                if !tabs::secrets_ok(sh, &host) {
+                    anyhow::bail!("Esta web ha dado un certificado no válido o está el modo pruebas: Sombra no escribe contraseñas en ella.");
+                }
+                let origin = url.origin().ascii_serialization();
                 tabs::activate(app, sh, id);
-                let Some(pass) = sh.ask_password(client, &host).await else {
-                    anyhow::bail!("El usuario no ha escrito la contraseña.");
-                };
-                let now = url::Url::parse(&current_url(sh, id)).ok().and_then(|u| u.host_str().map(str::to_ascii_lowercase));
-                let still = tabs::eval_tab(app, id, probe_js(el)).await?;
-                if now.as_deref() != Some(host.as_str()) || still.get("password").and_then(|v| v.as_bool()) != Some(true) {
+                let pass = sh.ask_password(client, &host).await.map_err(|e| anyhow::anyhow!(e))?;
+                let now = tabs::engine_url(app, id).map(|u| u.origin().ascii_serialization());
+                if now.as_deref() != Some(origin.as_str()) || !tabs::secrets_ok(sh, &host) {
                     anyhow::bail!("La página ha cambiado: no se ha escrito la contraseña. Vuelve a llamar a 'read'.");
                 }
-                let js = zeroize::Zeroizing::new(type_js(el, &pass));
-                tabs::eval_tab(app, id, js.to_string()).await?;
+                let js = zeroize::Zeroizing::new(password_js(el, &pass, &origin));
+                let done = tabs::eval_tab(app, id, js.to_string()).await;
+                if !matches!(&done, Ok(v) if v.as_str() == Some("ok")) {
+                    anyhow::bail!("La página ha cambiado: no se ha escrito la contraseña. Vuelve a llamar a 'read'.");
+                }
                 json!("contraseña escrita por el usuario")
             } else {
                 let text = a.get("text").and_then(|v| v.as_str()).unwrap_or("");
@@ -443,7 +449,13 @@ async fn run(ctx: &Ctx, client: &str, action: &str, a: &Value) -> anyhow::Result
             Ok(json!({ "ok": true, "country": sh.tor.status().country }))
         }
         "new_identity" => {
-            sh.tor.new_identity();
+            // Igual que el botón: borra y cierra todas las pestañas Sombra (también las del usuario),
+            // así que se le pregunta antes.
+            let ok = sh.ask_user("newId", json!({ "client": client }), format!("«{client}» quiere hacer Nueva identidad (se cierran las pestañas Sombra). ¿Lo permites?")).await;
+            if !ok {
+                anyhow::bail!("El usuario no ha permitido la nueva identidad");
+            }
+            crate::renew_identity(app, sh).await.map_err(|e| anyhow::anyhow!(e))?;
             Ok(json!({ "ok": true }))
         }
         _ => anyhow::bail!(
@@ -536,6 +548,20 @@ fn type_js(id: u64, text: &str) -> String {
   if (e.isContentEditable) {{ e.innerText = {t}; e.dispatchEvent(new InputEvent('input', {{ bubbles: true }})); return 'ok'; }}
   const proto = e.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
   const setter = Object.getOwnPropertyDescriptor(proto, 'value').set; setter.call(e, {t});
+  e.dispatchEvent(new Event('input', {{ bubbles: true }})); e.dispatchEvent(new Event('change', {{ bubbles: true }})); return 'ok'; }})()"#,
+        el_js(id)
+    )
+}
+
+/// Escribe la contraseña que ha puesto el usuario, pero solo si la página sigue en `origin` y el
+/// elemento es un campo de contraseña de verdad. Si no, no escribe nada.
+fn password_js(id: u64, pass: &str, origin: &str) -> String {
+    let p = serde_json::to_string(pass).unwrap_or_else(|_| "''".into());
+    let o = serde_json::to_string(origin).unwrap_or_else(|_| "''".into());
+    format!(
+        r#"(() => {{ if (location.origin !== {o}) return 'moved'; const e = {}; if (!e || e.tagName !== 'INPUT' || e.type !== 'password') return 'nofield';
+  e.scrollIntoView({{ block: 'center' }}); e.focus && e.focus();
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(e, {p});
   e.dispatchEvent(new Event('input', {{ bubbles: true }})); e.dispatchEvent(new Event('change', {{ bubbles: true }})); return 'ok'; }})()"#,
         el_js(id)
     )
