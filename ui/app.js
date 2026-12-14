@@ -827,7 +827,7 @@ function updateFillSoon() { const a = activeTab(); const k = a ? a.id + a.url + 
 $('btn-fill').onclick = async () => {
   const r = await invoke('vault_matches');
   if (!r.vault.exists || !r.vault.unlocked) return openPage('passwords');
-  const fill = (args) => invoke('vault_fill', args).then(res => { if (res === 'nofield') showAlert('notice', t('vNoField'), [[t('ok'), '', null]]); });
+  const fill = (args) => invoke('vault_fill', args).then(res => { if (res === 'nofield' || res === 'unsafe') showAlert('notice', t(res === 'unsafe' ? 'vUnsafe' : 'vNoField'), [[t('ok'), '', null]]); });
   const btns = r.items.slice(0, 4).map(it => [it.user || it.host, '', () => fill({ id: it.id, generated: null })]);
   btns.push([t('vGenFill'), 'no', () => fill({ id: null, generated: genPassword(20, true) })]);
   btns.push([t('cancel'), 'no', null]);
@@ -1173,7 +1173,9 @@ listen('pw-ask', (ev) => {
   ]);
   a.insertBefore(inp, a.querySelector('button'));
   inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); a.querySelector('button').click(); } };
-  inp.focus();
+  // No se quita el cursor a quien ya está escribiendo en Sombra (otra casilla, la barra).
+  const ae = document.activeElement;
+  if (!(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) inp.focus();
   approvalEls.set(id, a);
 });
 listen('approval-closed', (ev) => { const a = approvalEls.get(ev.payload); if (a) { a.remove(); approvalEls.delete(ev.payload); reportRect(); } });

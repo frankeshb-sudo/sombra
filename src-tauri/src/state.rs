@@ -316,6 +316,11 @@ pub struct Shared {
     approvals: Mutex<HashMap<u64, oneshot::Sender<bool>>>,
     /// Contraseñas que una IA necesita escribir: las escribe el usuario en Sombra (ver ask_password).
     pw_asks: Mutex<HashMap<u64, oneshot::Sender<zeroize::Zeroizing<String>>>>,
+    /// Última vez que el usuario canceló una petición de contraseña (para no insistir en bucle).
+    pw_cancel: Mutex<Option<std::time::Instant>>,
+    /// Webs (en esta sesión de Sombra) que han dado un certificado no válido, aunque sea en una
+    /// imagen o un recuadro: con ellas no se usa la bóveda ni se escriben contraseñas.
+    pub cert_bad_hosts: Mutex<std::collections::HashSet<String>>,
     next_approval: AtomicU64,
     pub app: OnceLock<AppHandle>,
     pub data_dir: PathBuf,
@@ -376,6 +381,8 @@ impl Shared {
             bookmarks: Mutex::new(bookmarks),
             approvals: Mutex::new(HashMap::new()),
             pw_asks: Mutex::new(HashMap::new()),
+            pw_cancel: Mutex::new(None),
+            cert_bad_hosts: Mutex::new(Default::default()),
             next_approval: AtomicU64::new(1),
             app: OnceLock::new(),
             vault: crate::vault::Vault::new(&data_dir),
@@ -804,10 +811,21 @@ impl Shared {
     /// Una IA ha llegado a un campo de contraseña en `host`: Sombra le pide la contraseña al
     /// usuario en su propia ventana y la devuelve (None si no la escribe en 3 minutos o cancela).
     /// La IA nunca la ve: la escribe Sombra en la página.
-    pub async fn ask_password(&self, client: &str, host: &str) -> Option<zeroize::Zeroizing<String>> {
+    pub async fn ask_password(&self, client: &str, host: &str) -> Result<zeroize::Zeroizing<String>, &'static str> {
+        // Una sola a la vez (dos avisos se quitarían el foco y la contraseña podría acabar en el
+        // de la otra web), y si el usuario acaba de cancelar, no se vuelve a preguntar enseguida.
+        if self.pw_cancel.lock().is_some_and(|t| t.elapsed() < Duration::from_secs(30)) {
+            return Err("El usuario acaba de cancelar: no se le vuelve a pedir todavía.");
+        }
         let id = self.next_approval.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
-        self.pw_asks.lock().insert(id, tx);
+        {
+            let mut asks = self.pw_asks.lock();
+            if !asks.is_empty() {
+                return Err("Ya hay una contraseña pedida al usuario. Espera a que conteste.");
+            }
+            asks.insert(id, tx);
+        }
         self.emit("pw-ask", serde_json::json!({ "id": id, "client": client, "host": host }));
         if let Some(app) = self.app.get() {
             use tauri::Manager;
@@ -819,7 +837,13 @@ impl Shared {
         let res = tokio::time::timeout(Duration::from_secs(180), rx).await;
         self.pw_asks.lock().remove(&id);
         self.emit("approval-closed", id);
-        res.ok().and_then(|r| r.ok()).filter(|p| !p.is_empty())
+        match res.ok().and_then(|r| r.ok()).filter(|p| !p.is_empty()) {
+            Some(p) => Ok(p),
+            None => {
+                *self.pw_cancel.lock() = Some(std::time::Instant::now());
+                Err("El usuario no ha escrito la contraseña.")
+            }
+        }
     }
 
     /// Respuesta de la ventana de contraseña: `None` = cancelar.
