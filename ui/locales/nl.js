@@ -154,6 +154,7 @@ I18N.nl = {
   notNow: "Nu niet",
   neverHere: "Nooit op deze site",
   vNoField: "Ik vind geen wachtwoordveld op deze pagina.",
+  vUnsafe: "Niet ingevuld: de pagina is veranderd of het formulier stuurt de gegevens naar een onveilige site.",
   vGenFill: "Een nieuw genereren",
   vFillFor: "Invullen op {host}:",
   vNoMatch: "Geen opgeslagen wachtwoorden voor deze site.",

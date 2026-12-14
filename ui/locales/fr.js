@@ -154,6 +154,7 @@ I18N.fr = {
   notNow: "Pas maintenant",
   neverHere: "Jamais sur ce site",
   vNoField: "Aucun champ de mot de passe sur cette page.",
+  vUnsafe: "Rien n'a été rempli : la page a changé ou le formulaire envoie les données à un site non sûr.",
   vGenFill: "En générer un nouveau",
   vFillFor: "Remplir sur {host} :",
   vNoMatch: "Aucun mot de passe enregistré pour ce site.",

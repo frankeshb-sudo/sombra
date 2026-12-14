@@ -340,9 +340,20 @@ async fn run(ctx: &Ctx, client: &str, action: &str, a: &Value) -> anyhow::Result
             if info.get("submit").and_then(|v| v.as_bool()) == Some(true) {
                 let what = info.get("label").and_then(|v| v.as_str()).unwrap_or("formulario");
                 let host = current_host(sh, id);
-                let ok = sh.ask_user("submit", json!({ "client": client, "host": host }), format!("«{client}» quiere enviar un formulario en {host} (botón «{what}»). ¿Lo permites?")).await;
+                let guard = if info.get("haspw").and_then(|v| v.as_bool()) == Some(true) { Some(secret_guard(app, sh, id, &info)?) } else { None };
+                let dest = guard.as_ref().map(|g| g.dest_note(&host)).unwrap_or_default();
+                let ok = sh.ask_user("submit", json!({ "client": client, "host": host }), format!("«{client}» quiere enviar un formulario en {host}{dest} (botón «{what}»). ¿Lo permites?")).await;
                 if !ok {
                     anyhow::bail!("El usuario no ha permitido enviar el formulario");
+                }
+                if let Some(g) = &guard {
+                    g.recheck(app, sh, id)?;
+                    let r = tabs::eval_tab(app, id, g.wrap(el, &click_js(el))).await?;
+                    if r.as_str() != Some("ok") {
+                        anyhow::bail!("La página ha cambiado: no se ha enviado. Vuelve a llamar a 'read'.");
+                    }
+                    tabs::wait_loaded(sh, id, 30).await;
+                    return Ok(json!({ "ok": true, "tab": id, "url": current_url(sh, id) }));
                 }
             }
             tabs::eval_tab(app, id, click_js(el)).await?;
@@ -356,6 +367,7 @@ async fn run(ctx: &Ctx, client: &str, action: &str, a: &Value) -> anyhow::Result
             if info.get("exists").and_then(|v| v.as_bool()) != Some(true) {
                 anyhow::bail!("No existe el elemento {el}. Vuelve a llamar a 'read'.");
             }
+            let mut guard: Option<SecretGuard> = None;
             let r = if info.get("password").and_then(|v| v.as_bool()) == Some(true) {
                 // La contraseña nunca la pone la IA (lo que mande en "text" se ignora): Sombra se
                 // la pide al usuario en su propia ventana, con el nombre real de la web, y la
@@ -371,14 +383,14 @@ async fn run(ctx: &Ctx, client: &str, action: &str, a: &Value) -> anyhow::Result
                 if !tabs::secrets_ok(sh, &host) {
                     anyhow::bail!("Esta web ha dado un certificado no válido o está el modo pruebas: Sombra no escribe contraseñas en ella.");
                 }
-                let origin = url.origin().ascii_serialization();
+                let g = secret_guard(app, sh, id, &info)?;
                 tabs::activate(app, sh, id);
-                let pass = sh.ask_password(client, &host).await.map_err(|e| anyhow::anyhow!(e))?;
-                let now = tabs::engine_url(app, id).map(|u| u.origin().ascii_serialization());
-                if now.as_deref() != Some(origin.as_str()) || !tabs::secrets_ok(sh, &host) {
+                let pass = sh.ask_password(client, &format!("{host}{}", g.dest_note(&host))).await.map_err(|e| anyhow::anyhow!(e))?;
+                if g.recheck(app, sh, id).is_err() {
                     anyhow::bail!("La página ha cambiado: no se ha escrito la contraseña. Vuelve a llamar a 'read'.");
                 }
-                let js = zeroize::Zeroizing::new(password_js(el, &pass, &origin));
+                let js = zeroize::Zeroizing::new(g.wrap(el, &password_js(el, &pass)));
+                guard = Some(g);
                 let done = tabs::eval_tab(app, id, js.to_string()).await;
                 if !matches!(&done, Ok(v) if v.as_str() == Some("ok")) {
                     anyhow::bail!("La página ha cambiado: no se ha escrito la contraseña. Vuelve a llamar a 'read'.");
@@ -390,11 +402,23 @@ async fn run(ctx: &Ctx, client: &str, action: &str, a: &Value) -> anyhow::Result
             };
             if a.get("submit").and_then(|v| v.as_bool()) == Some(true) {
                 let host = current_host(sh, id);
-                let ok = sh.ask_user("submit", json!({ "client": client, "host": host }), format!("«{client}» quiere enviar un formulario en {host}. ¿Lo permites?")).await;
+                let dest = guard.as_ref().map(|g| g.dest_note(&host)).unwrap_or_default();
+                let ok = sh.ask_user("submit", json!({ "client": client, "host": host }), format!("«{client}» quiere enviar un formulario en {host}{dest}. ¿Lo permites?")).await;
                 if !ok {
                     anyhow::bail!("El usuario no ha permitido enviar el formulario");
                 }
-                tabs::eval_tab(app, id, submit_js(el)).await?;
+                match &guard {
+                    Some(g) => {
+                        g.recheck(app, sh, id)?;
+                        let r = tabs::eval_tab(app, id, g.wrap(el, &submit_js(el))).await?;
+                        if !matches!(r.as_str(), Some("ok" | "enter")) {
+                            anyhow::bail!("La página ha cambiado: no se ha enviado. Vuelve a llamar a 'read'.");
+                        }
+                    }
+                    None => {
+                        tabs::eval_tab(app, id, submit_js(el)).await?;
+                    }
+                }
                 tabs::wait_loaded(sh, id, 30).await;
             }
             Ok(json!({ "ok": true, "result": r }))
@@ -528,10 +552,11 @@ fn probe_js(id: u64) -> String {
         r#"(() => {{ const e = {}; if (!e) return JSON.stringify({{ exists: false }});
   const form = e.form || e.closest('form');
   const isBtn = e.tagName === 'BUTTON' ? ((e.getAttribute('type') || 'submit').toLowerCase() === 'submit') : (e.tagName === 'INPUT' && ['submit','image'].includes(e.type));
-  return JSON.stringify({{ exists: true, password: e.tagName === 'INPUT' && (e.type === 'password' || e.hasAttribute('data-sombra-pw')), submit: !!(form && isBtn), label: (e.innerText || e.value || e.getAttribute('aria-label') || '').trim().slice(0, 40) }});
+  return JSON.stringify({{ exists: true, password: e.tagName === 'INPUT' && (e.type === 'password' || e.hasAttribute('data-sombra-pw')), submit: !!(form && isBtn), action: __DEST__, haspw: !!(form && [...form.querySelectorAll('input[type=password]')].some(i => i.value)), label: (e.innerText || e.value || e.getAttribute('aria-label') || '').trim().slice(0, 40) }});
 }})()"#,
         el_js(id)
     )
+    .replace("__DEST__", DEST_JS)
 }
 
 fn click_js(id: u64) -> String {
@@ -555,16 +580,88 @@ fn type_js(id: u64, text: &str) -> String {
 
 /// Escribe la contraseña que ha puesto el usuario, pero solo si la página sigue en `origin` y el
 /// elemento es un campo de contraseña de verdad. Si no, no escribe nada.
-fn password_js(id: u64, pass: &str, origin: &str) -> String {
+fn password_js(id: u64, pass: &str) -> String {
     let p = serde_json::to_string(pass).unwrap_or_else(|_| "''".into());
-    let o = serde_json::to_string(origin).unwrap_or_else(|_| "''".into());
     format!(
-        r#"(() => {{ if (location.origin !== {o}) return 'moved'; const e = {}; if (!e || e.tagName !== 'INPUT' || e.type !== 'password') return 'nofield';
-  e.scrollIntoView({{ block: 'center' }}); e.focus && e.focus();
+        r#"(() => {{ const e = {}; const real = () => e && e.isConnected && e.tagName === 'INPUT' && e.type === 'password'; if (!real()) return 'nofield';
+  e.scrollIntoView({{ block: 'center' }}); e.focus && e.focus(); if (!real()) return 'nofield';
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(e, {p});
   e.dispatchEvent(new Event('input', {{ bubbles: true }})); e.dispatchEvent(new Event('change', {{ bubbles: true }})); return 'ok'; }})()"#,
         el_js(id)
     )
+}
+
+/// Lo que se comprueba antes de escribir o enviar una contraseña: la página (origen completo,
+/// según el motor) y adónde manda el formulario los datos. Las dos webs cifradas, sin certificado
+/// no válido ni modo pruebas; y justo antes de actuar, el JS mira que sigan siendo las mismas.
+/// Adónde manda los datos el formulario del elemento `e` ('' si no tiene formulario).
+const DEST_JS: &str = "(() => { const f = e.form || e.closest('form'); if (!f) return ''; try { return new URL((e.getAttribute && e.getAttribute('formaction')) || f.getAttribute('action') || location.href, document.baseURI).href; } catch (x) { return '?'; } })()";
+
+struct SecretGuard {
+    origin: String,
+    host: String,
+    action: String,
+    action_host: String,
+}
+
+fn secret_guard(app: &AppHandle, sh: &Shared, id: u32, info: &Value) -> anyhow::Result<SecretGuard> {
+    let url = tabs::engine_url(app, id).ok_or_else(|| anyhow::anyhow!("La pestaña ya no existe."))?;
+    let cifrada = |u: &url::Url| {
+        let h = u.host_str().unwrap_or("").trim_end_matches('.').to_ascii_lowercase();
+        (u.scheme() == "https" || (u.scheme() == "http" && h.ends_with(".onion"))) && !h.is_empty()
+    };
+    let host = url.host_str().unwrap_or("").trim_end_matches('.').to_ascii_lowercase();
+    if !cifrada(&url) {
+        anyhow::bail!("Esta web no va cifrada: Sombra no escribe ni envía contraseñas en ella.");
+    }
+    if !tabs::secrets_ok(sh, &host) {
+        anyhow::bail!("Esta web ha dado un certificado no válido o está el modo pruebas: Sombra no escribe ni envía contraseñas en ella.");
+    }
+    let action = info.get("action").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let mut action_host = String::new();
+    if !action.is_empty() {
+        let a = url::Url::parse(&action).map_err(|_| anyhow::anyhow!("No se sabe adónde envía el formulario: Sombra no pone la contraseña."))?;
+        action_host = a.host_str().unwrap_or("").trim_end_matches('.').to_ascii_lowercase();
+        if !cifrada(&a) {
+            anyhow::bail!("El formulario envía los datos sin cifrar: Sombra no pone la contraseña.");
+        }
+        if !tabs::secrets_ok(sh, &action_host) {
+            anyhow::bail!("El formulario envía los datos a una web con certificado no válido: Sombra no pone la contraseña.");
+        }
+    }
+    Ok(SecretGuard { origin: url.origin().ascii_serialization(), host, action, action_host })
+}
+
+impl SecretGuard {
+    /// « (lo envía a otra.web)» si el formulario manda los datos a otra web; si no, nada.
+    fn dest_note(&self, host: &str) -> String {
+        if self.action_host.is_empty() || self.action_host == self.host || self.action_host == host {
+            String::new()
+        } else {
+            format!(" (lo envía a {})", self.action_host)
+        }
+    }
+    /// Lo mismo, otra vez, después de esperar al usuario.
+    fn recheck(&self, app: &AppHandle, sh: &Shared, id: u32) -> anyhow::Result<()> {
+        let now = tabs::engine_url(app, id).map(|u| u.origin().ascii_serialization());
+        let dest_ok = self.action_host.is_empty() || tabs::secrets_ok(sh, &self.action_host);
+        if now.as_deref() != Some(self.origin.as_str()) || !tabs::secrets_ok(sh, &self.host) || !dest_ok {
+            anyhow::bail!("La página ha cambiado: no se ha hecho nada. Vuelve a llamar a 'read'.");
+        }
+        Ok(())
+    }
+    /// Envuelve el JS: solo corre si la página sigue en el mismo origen y el formulario del
+    /// elemento sigue mandando los datos al mismo sitio que se le enseñó al usuario.
+    fn wrap(&self, el: u64, js: &str) -> String {
+        let o = serde_json::to_string(&self.origin).unwrap_or_else(|_| "''".into());
+        let a = serde_json::to_string(&self.action).unwrap_or_else(|_| "''".into());
+        format!(
+            r#"(() => {{ if (location.origin !== {o}) return 'moved'; const e = {e}; if (!e) return 'missing';
+  if ({DEST_JS} !== {a}) return 'moved';
+  return {js}; }})()"#,
+            e = el_js(el)
+        )
+    }
 }
 
 fn submit_js(id: u64) -> String {

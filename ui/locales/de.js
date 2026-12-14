@@ -154,6 +154,7 @@ I18N.de = {
   notNow: "Nicht jetzt",
   neverHere: "Nie auf dieser Website",
   vNoField: "Auf dieser Seite gibt es kein Passwortfeld.",
+  vUnsafe: "Nicht ausgefüllt: Die Seite hat sich geändert oder das Formular sendet die Daten an eine unsichere Website.",
   vGenFill: "Neues erzeugen",
   vFillFor: "Ausfüllen auf {host}:",
   vNoMatch: "Keine gespeicherten Passwörter für diese Website.",

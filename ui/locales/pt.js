@@ -154,6 +154,7 @@ I18N.pt = {
   notNow: "Agora não",
   neverHere: "Nunca neste site",
   vNoField: "Não encontro nenhum campo de palavra-passe nesta página.",
+  vUnsafe: "Não foi preenchido: a página mudou ou o formulário envia os dados para um site inseguro.",
   vGenFill: "Gerar uma nova",
   vFillFor: "Preencher em {host}:",
   vNoMatch: "Não há palavras-passe guardadas para este site.",

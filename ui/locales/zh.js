@@ -154,6 +154,7 @@ I18N.zh = {
   notNow: "暂不",
   neverHere: "此网站永不保存",
   vNoField: "此页面上找不到密码框。",
+  vUnsafe: "未填写：页面已变化，或表单会把数据发送到不安全的网站。",
   vGenFill: "生成新密码",
   vFillFor: "在 {host} 上填写：",
   vNoMatch: "此网站没有保存的密码。",

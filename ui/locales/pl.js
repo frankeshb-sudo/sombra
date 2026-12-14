@@ -154,6 +154,7 @@ I18N.pl = {
   notNow: "Nie teraz",
   neverHere: "Nigdy na tej stronie",
   vNoField: "Nie znalazłem pola hasła na tej stronie.",
+  vUnsafe: "Nie wypełniono: strona się zmieniła albo formularz wysyła dane do niebezpiecznej witryny.",
   vGenFill: "Wygeneruj nowe",
   vFillFor: "Wypełnij na {host}:",
   vNoMatch: "Brak zapisanych haseł dla tej strony.",

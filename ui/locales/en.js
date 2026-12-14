@@ -152,6 +152,7 @@ I18N.en = {
   notNow: "Not now",
   neverHere: "Never on this site",
   vNoField: "I can't find any password field on this page.",
+  vUnsafe: "Not filled in: the page changed or the form sends the data to an unsafe site.",
   vGenFill: "Generate a new one",
   vFillFor: "Fill in on {host}:",
   vNoMatch: "No saved passwords for this site.",

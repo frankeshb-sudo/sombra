@@ -154,6 +154,7 @@ I18N.ca = {
   notNow: "Ara no",
   neverHere: "Mai en aquesta web",
   vNoField: "No trobo cap camp de contrasenya en aquesta pàgina.",
+  vUnsafe: "No s'ha emplenat: la pàgina ha canviat o el formulari envia les dades a un web no segur.",
   vGenFill: "Genera'n una de nova",
   vFillFor: "Omple a {host}:",
   vNoMatch: "No hi ha contrasenyes desades per a aquesta web.",

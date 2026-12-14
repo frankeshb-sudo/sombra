@@ -152,6 +152,7 @@ I18N.es = {
   notNow: "Ahora no",
   neverHere: "Nunca en esta web",
   vNoField: "No encuentro ningún campo de contraseña en esta página.",
+  vUnsafe: "No se ha rellenado: la página ha cambiado o el formulario envía los datos a una web no segura.",
   vGenFill: "Generar una nueva",
   vFillFor: "Rellenar en {host}:",
   vNoMatch: "No hay contraseñas guardadas para esta web.",

@@ -154,6 +154,7 @@ I18N.it = {
   notNow: "Non ora",
   neverHere: "Mai su questo sito",
   vNoField: "Non trovo nessun campo password in questa pagina.",
+  vUnsafe: "Non compilato: la pagina è cambiata o il modulo invia i dati a un sito non sicuro.",
   vGenFill: "Generane una nuova",
   vFillFor: "Compila su {host}:",
   vNoMatch: "Nessuna password salvata per questo sito.",

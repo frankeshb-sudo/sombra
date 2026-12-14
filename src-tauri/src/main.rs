@@ -832,6 +832,28 @@ fn vault_matches(app: AppHandle, sh: Sh) -> Value {
 #[tauri::command]
 async fn vault_fill(app: AppHandle, sh: Sh<'_>, id: Option<u64>, generated: Option<String>) -> Result<String, String> {
     let (tab, host) = active_host(&app, &sh).ok_or("vaultNoMatch")?;
+    // Se ata al origen que se ha comprobado (si la página se va a otra web entre medias, no se
+    // rellena nada) y a los formularios que mandan los datos a webs cifradas y sin certificado
+    // no válido (un formulario de esta web puede enviar a otra).
+    let origin = tabs::engine_url(&app, tab).ok_or("vaultNoMatch")?.origin().ascii_serialization();
+    let probe = tabs::eval_tab(&app, tab, FILL_PROBE_JS.replace("__ORIGIN__", &serde_json::to_string(&origin).unwrap_or_default())).await.map_err(e2s)?;
+    let probe: Value = probe.as_str().and_then(|s| serde_json::from_str(s).ok()).unwrap_or(Value::Null);
+    let Some(dests) = probe.as_array() else { return Ok("unsafe".into()) };
+    let mut safe: Vec<String> = Vec::new();
+    for d in dests.iter().filter_map(|d| d.as_str()) {
+        let ok = d.is_empty()
+            || url::Url::parse(d).ok().is_some_and(|u| {
+                let h = u.host_str().unwrap_or("").trim_end_matches('.').to_ascii_lowercase();
+                let cifrada = u.scheme() == "https" || (u.scheme() == "http" && (h.ends_with(".onion") || proxy::is_local(&h)));
+                cifrada && tabs::secrets_ok(&sh, &h)
+            });
+        if ok {
+            safe.push(d.to_string());
+        }
+    }
+    if safe.is_empty() {
+        return Ok(if dests.is_empty() { "nofield" } else { "unsafe" }.into());
+    }
     let (user, pass, new) = match (id, generated) {
         (_, Some(g)) if !g.is_empty() => (String::new(), zeroize::Zeroizing::new(g), true),
         (Some(i), _) => {
@@ -844,17 +866,28 @@ async fn vault_fill(app: AppHandle, sh: Sh<'_>, id: Option<u64>, generated: Opti
         FILL_JS
             .replace("__USER__", &serde_json::to_string(&user).unwrap_or_default())
             .replace("__PASS__", &serde_json::to_string(pass.as_str()).unwrap_or_default())
-            .replace("__NEW__", if new { "true" } else { "false" }),
+            .replace("__NEW__", if new { "true" } else { "false" })
+            .replace("__ORIGIN__", &serde_json::to_string(&origin).unwrap_or_default())
+            .replace("__DESTS__", &serde_json::to_string(&safe).unwrap_or_default()),
     );
     let r = tabs::eval_tab(&app, tab, js.to_string()).await.map_err(e2s)?;
     Ok(r.as_str().unwrap_or("ok").to_string())
 }
 
-const FILL_JS: &str = r#"(() => { const U = __USER__, P = __PASS__, NEW = __NEW__;
+/// Adónde mandan los datos los campos de contraseña visibles ('' si no tienen formulario), o
+/// null si la página ya no está en el origen comprobado.
+const FILL_PROBE_JS: &str = r#"(() => { if (location.origin !== __ORIGIN__) return 'null';
   const vis = e => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+  const dest = e => { const f = e.form || e.closest('form'); if (!f) return ''; try { return new URL(f.getAttribute('action') || location.href, document.baseURI).href; } catch (x) { return '?'; } };
+  return JSON.stringify([...new Set([...document.querySelectorAll('input[type=password]')].filter(vis).map(dest))]); })()"#;
+
+const FILL_JS: &str = r#"(() => { const U = __USER__, P = __PASS__, NEW = __NEW__, DESTS = __DESTS__;
+  if (location.origin !== __ORIGIN__) return 'unsafe';
+  const vis = e => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+  const dest = e => { const f = e.form || e.closest('form'); if (!f) return ''; try { return new URL(f.getAttribute('action') || location.href, document.baseURI).href; } catch (x) { return '?'; } };
   const set = (e, v) => { const d = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value'); d.set.call(e, v);
     e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); };
-  const pws = [...document.querySelectorAll('input[type=password]')].filter(vis);
+  const pws = [...document.querySelectorAll('input[type=password]')].filter(e => vis(e) && DESTS.includes(dest(e)));
   if (!pws.length) return 'nofield';
   if (NEW) { const empty = pws.filter(e => !e.value); (empty.length ? empty : pws).forEach(e => set(e, P)); return 'ok'; }
   const pw = pws[0]; set(pw, P);
