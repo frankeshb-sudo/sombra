@@ -307,6 +307,9 @@ pub struct Shared {
     /// Webs (en esta sesión de Sombra) que han dado un certificado no válido, aunque sea en una
     /// imagen o un recuadro: con ellas no se usa la bóveda ni se escriben contraseñas.
     pub cert_bad_hosts: Mutex<std::collections::HashSet<String>>,
+    /// Webs de redes de anuncios pilladas por una regla propia de Sombra: se bloquea todo lo
+    /// que pidan (imágenes, datos, más scripts) hasta cerrar Sombra.
+    pub ad_hosts: Mutex<std::collections::HashSet<String>>,
     next_approval: AtomicU64,
     pub app: OnceLock<AppHandle>,
     pub data_dir: PathBuf,
@@ -369,6 +372,7 @@ impl Shared {
             pw_asks: Mutex::new(HashMap::new()),
             pw_cancel: Mutex::new(None),
             cert_bad_hosts: Mutex::new(Default::default()),
+            ad_hosts: Mutex::new(Default::default()),
             next_approval: AtomicU64::new(1),
             app: OnceLock::new(),
             vault: crate::vault::Vault::new(&data_dir),

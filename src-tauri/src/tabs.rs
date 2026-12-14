@@ -603,6 +603,35 @@ fn privacy_script(seed: u32, strict: bool, yt: bool, private: bool) -> String {
       const dd = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentDocument');
       getter(HTMLIFrameElement.prototype, 'contentDocument', function () { const doc = dd.get.call(this); try { guard(doc && doc.defaultView); } catch (e) {} return doc; });
     } catch (e) {}
+    // Plan B de las redes de anuncios (con el bloqueo de anuncios encendido, que es __YT__):
+    // cuando Sombra bloquea un script de la página, la red mete enseguida otro desde una web
+    // desconocida, cada vez con otro nombre. Durante 10 s después de un script que no carga, no
+    // se deja meter un script de otra web que no sea la del recuadro, una conocida o una que la
+    // página ya traía al cargar. Cada intento parado vuelve a contar 10 s. No depende del nombre.
+    // Solo en recuadros (reproductores incrustados, donde salen estas tarjetas): en la página
+    // principal, los comentarios, pagos o mapas que se cargan después no se tocan.
+    if (__YT__ && window.top !== window) {
+      const PB_OK = /(^|\.)(jwplayer\.com|jwpcdn\.com|jwpsrv\.com|videojs\.com|vimeo\.com|vimeocdn\.com|youtube\.com|ytimg\.com|googleapis\.com|gstatic\.com|google\.com|recaptcha\.net|hcaptcha\.com|cloudflare\.com|jsdelivr\.net|unpkg\.com|bootstrapcdn\.com|jquery\.com)$/;
+      const PB_ME = base(location.hostname);
+      const pbDyn = new WeakSet();
+      let pbArmed = 0;
+      addEventListener('error', e => { const s = e.target; if (s instanceof HTMLScriptElement && s.src) pbArmed = performance.now() + 10000; }, true);
+      const pbKnown = () => { const k = new Set(); for (const s of document.querySelectorAll('script[src]')) { if (pbDyn.has(s)) continue; try { k.add(base(new URL(s.src, location.href).hostname)); } catch (e) {} } return k; };
+      const pbStop = s => {
+        pbDyn.add(s);
+        if (!s.src || performance.now() > pbArmed) return;
+        let h = ''; try { h = new URL(s.src, location.href).hostname; } catch (e) { return; }
+        if (base(h) === PB_ME || PB_OK.test(h) || pbKnown().has(base(h))) return;
+        pbArmed = performance.now() + 10000;
+        s.type = 'sombra/bloqueado';
+        setTimeout(() => { try { s.dispatchEvent(new Event('error')); } catch (e) {} }, 0);
+      };
+      const pbCheck = n => { try { if (n instanceof HTMLScriptElement) pbStop(n); else if (n && n.querySelectorAll) for (const s of n.querySelectorAll('script')) pbStop(s); } catch (e) {} };
+      const pbWrap = (proto, k) => wrap(proto, k, orig => function () { for (const n of arguments) pbCheck(n); return orig.apply(this, arguments); });
+      for (const k of ['appendChild', 'insertBefore', 'replaceChild']) pbWrap(Node.prototype, k);
+      for (const k of ['append', 'prepend', 'before', 'after', 'replaceWith', 'replaceChildren']) { pbWrap(Element.prototype, k); pbWrap(DocumentFragment.prototype, k); }
+      wrap(Element.prototype, 'insertAdjacentElement', orig => function (w, n) { pbCheck(n); return orig.apply(this, arguments); });
+    }
     if (navigator.getBattery) hide(Navigator.prototype, 'getBattery');
     getter(Navigator.prototype, 'hardwareConcurrency', () => 4);
     getter(Navigator.prototype, 'deviceMemory', () => 8);
@@ -1692,7 +1721,18 @@ fn windows_hooks(pw: tauri::webview::PlatformWebview, sh: Arc<Shared>, id: u32, 
                             let Some(b) = sh2.blocker() else { return Ok(()) };
                             let page = tab_url(&sh2, id);
                             let page = if page.starts_with("http") { page } else { uri.clone() };
-                            if let Some(k) = b.check_url(&uri, &page, kind) {
+                            let host = url::Url::parse(&uri).ok().and_then(|u| u.host_str().map(|h| h.trim_end_matches('.').to_ascii_lowercase())).unwrap_or_default();
+                            let apartada = !host.is_empty() && sh2.ad_hosts.lock().contains(&host);
+                            let k = if apartada { Some(crate::blocker::BlockKind::Ad) } else { b.check_url(&uri, &page, kind) };
+                            // Red de anuncios pillada por una regla propia: se aparta entera (sus
+                            // imágenes, datos y siguientes scripts, se llamen como se llamen).
+                            if !apartada && k.is_some() && kind == "script" && !host.is_empty() && b.own_hit(&uri, &page, kind) {
+                                let mut ah = sh2.ad_hosts.lock();
+                                if ah.len() < 500 {
+                                    ah.insert(host.clone());
+                                }
+                            }
+                            if let Some(k) = k {
                                 match k {
                                     crate::blocker::BlockKind::Ad => sh2.stats.ads.fetch_add(1, Ordering::Relaxed),
                                     crate::blocker::BlockKind::Tracker => sh2.stats.trackers.fetch_add(1, Ordering::Relaxed),

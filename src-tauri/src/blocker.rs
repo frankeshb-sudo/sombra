@@ -17,6 +17,8 @@ pub struct Blocker {
     privacy: Engine,
     /// Reglas de ventanas emergentes de las listas (`$popup`).
     popups: Engine,
+    /// Solo las reglas propias de Sombra (sombra.txt), para saber si un bloqueo es suyo.
+    own: Engine,
 }
 
 /// adblock-rust no aplica la opción `$popup` (la ignora), así que esas reglas nunca actuaban y
@@ -76,7 +78,8 @@ impl Blocker {
         let ads = engine_from(&[easy.as_ref(), spanish.as_ref(), l("cookies.txt").as_ref(), include_str!("../filters/sombra.txt")]);
         let privacy = engine_from(&[l("easyprivacy.txt").as_ref()]);
         let popups = engine_from(&[popup_rules(&easy).as_str(), popup_rules(&spanish).as_str()]);
-        Self { ads, privacy, popups }
+        let own = engine_from(&[include_str!("../filters/sombra.txt")]);
+        Self { ads, privacy, popups, own }
     }
 
     /// ¿Es de publicidad esta ventana nueva? `url` es adónde va y `page` la web que la abre.
@@ -110,6 +113,12 @@ impl Blocker {
     /// Así funcionan también las reglas por ruta (`/ads/...`, `/banner.js`), que con solo el
     /// nombre del servidor no se pueden aplicar: las redes de anuncios cambian de servidor a
     /// menudo, pero no de ruta. `kind` es el tipo de recurso de adblock ("script", "image"...).
+    /// ¿Lo bloquea una regla propia de Sombra (las de las redes de anuncios que cambian de
+    /// nombre)? Si es así, esa web se aparta entera el resto de la sesión (ver tabs.rs).
+    pub fn own_hit(&self, url: &str, page: &str, kind: &str) -> bool {
+        Request::new(url, page, kind, "GET").is_ok_and(|r| self.own.check_network_request(&r).should_block())
+    }
+
     pub fn check_url(&self, url: &str, page: &str, kind: &str) -> Option<BlockKind> {
         let req = Request::new(url, page, kind, "GET").ok()?;
         if self.privacy.check_network_request(&req).should_block() {
@@ -205,6 +214,9 @@ mod tests {
         // Los de 2026-12-13: ruta de 7 letras y un segundo dominio más corto.
         assert_eq!(b.check_url("https://miqompwhaaxl.in/ttorwyk", web, "script"), Some(BlockKind::Ad));
         assert_eq!(b.check_url("https://apxcacok.in/ttorwyk", web, "script"), Some(BlockKind::Ad));
+        // Son reglas propias (la web se aparta toda la sesión); lo de EasyList no.
+        assert!(b.own_hit("https://apxcacok.in/ttorwyk", web, "script"));
+        assert!(!b.own_hit("https://cdn-cualquiera.example/js/prebid-library.js", web, "script"));
         // Lo normal no se toca: con subdominio, nombre corto, ruta con carpetas, extensión o consulta,
         // de la propia web, o que no es un script.
         assert_eq!(b.check_url("https://unpkg.com/react", web, "script"), None);
