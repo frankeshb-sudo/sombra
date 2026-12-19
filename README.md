@@ -1,5 +1,7 @@
 # Sombra
 
+Un programa de **[Lyresta](https://lyresta.com/sombra/)** · *A Lyresta program.*
+
 Navegador **ligero y privado**: sin publicidad, con **Tor integrado**, elección de país y una puerta de control para que **cualquier IA** (Claude, ChatGPT, una IA local...) navegue por ti.
 
 **Descargar para Windows / Download for Windows:** [Microsoft Store](https://apps.microsoft.com/detail/9PHSFG7J33WX) (firmado por Microsoft y con actualizaciones automáticas / signed by Microsoft, with automatic updates) · [instalador en GitHub / GitHub installer](https://github.com/frankeshb-sudo/sombra/releases/latest)
